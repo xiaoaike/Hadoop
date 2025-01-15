@@ -47,8 +47,9 @@ import org.apache.hadoop.yarn.webapp.BadRequestException;
 import org.apache.hadoop.yarn.webapp.NotFoundException;
 import org.apache.http.NameValuePair;
 import org.apache.http.client.utils.URLEncodedUtils;
-
 import javax.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Private
 @Evolving
@@ -61,6 +62,7 @@ public class WebAppUtils {
       "ssl.server.keystore.keypassword";
   public static final String HTTPS_PREFIX = "https://";
   public static final String HTTP_PREFIX = "http://";
+  public static final Logger LOG = LoggerFactory.getLogger(WebAppUtils.class);
 
   public static void setRMWebAppPort(Configuration conf, int port) {
     String hostname = getRMWebAppURLWithoutScheme(conf);
@@ -509,11 +511,16 @@ public class WebAppUtils {
       char[] passchars = conf.getPassword(alias);
       if (passchars != null) {
         password = new String(passchars);
+        LOG.debug("Successful password retrival for alias: {}", alias);
+      } else {
+        LOG.warn("Password retrieval failed, no password found for alias: {}", alias);
       }
     }
     catch (IOException ioe) {
       password = null;
+      LOG.error("Unable to retrieve password for alias: {}", alias, ioe);
     }
+
     return password;
   }
 
