@@ -51,7 +51,7 @@ public class TestUniformSizeInputFormat {
   private static MiniDFSCluster cluster;
   private static final int N_FILES = 20;
   private static final int SIZEOF_EACH_FILE=1024;
-  private static final Random random = new Random();
+  private static final Random RANDOM_VALUE = new Random();
   private static int totalFileSize = 0;
 
   private static final Credentials CREDENTIALS = new Credentials();
@@ -63,8 +63,10 @@ public class TestUniformSizeInputFormat {
                                           .format(true).build();
     totalFileSize = 0;
 
-    for (int i=0; i<N_FILES; ++i)
+    for (int i=0; i<N_FILES; ++i){
       totalFileSize += createFile("/tmp/source/" + String.valueOf(i), SIZEOF_EACH_FILE);
+    }
+
   }
 
   private static DistCpOptions getOptions(int nMaps) throws Exception {
@@ -86,7 +88,7 @@ public class TestUniformSizeInputFormat {
     try {
       fileSystem = cluster.getFileSystem();
       outputStream = fileSystem.create(new Path(path), true, 0);
-      int size = (int) Math.ceil(fileSize + (1 - random.nextFloat()) * fileSize);
+      int size = (int) Math.ceil(fileSize + (1 - RANDOM_VALUE.nextFloat()) * fileSize);
       outputStream.write(new byte[size]);
       return size;
     }
@@ -134,7 +136,7 @@ public class TestUniformSizeInputFormat {
       while (recordReader.nextKeyValue()) {
         Path sourcePath = recordReader.getCurrentValue().getPath();
         FileSystem fs = sourcePath.getFileSystem(configuration);
-        FileStatus fileStatus [] = fs.listStatus(sourcePath);
+        FileStatus[] fileStatus = fs.listStatus(sourcePath);
         if (fileStatus.length > 1) {
           continue;
         }
