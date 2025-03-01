@@ -24,6 +24,7 @@ import java.net.ConnectException;
 import java.net.URI;
 import java.security.PrivilegedExceptionAction;
 import java.time.Duration;
+import java.util.concurrent.Callable;
 
 import org.assertj.core.api.Assertions;
 import org.junit.Rule;
@@ -526,9 +527,9 @@ public class ITestS3AConfiguration extends AbstractHadoopTestBase {
         UserGroupInformation.createUserForTesting(alice,
             new String[]{"users", "administrators"});
     conf = new Configuration();
-    fs = fakeUser.doAs(new PrivilegedExceptionAction<S3AFileSystem>() {
+    fs = fakeUser.callAs(new Callable<S3AFileSystem>() {
       @Override
-      public S3AFileSystem run() throws Exception{
+      public S3AFileSystem call() throws Exception{
         return S3ATestUtils.createTestFileSystem(conf);
       }
     });
