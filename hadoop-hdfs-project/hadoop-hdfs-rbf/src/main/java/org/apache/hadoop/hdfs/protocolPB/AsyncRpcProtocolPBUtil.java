@@ -125,6 +125,7 @@ public final class AsyncRpcProtocolPBUtil {
       LOG.debug("Async response, callback: {}, CallerContext: {}, result: [{}], exception: [{}]",
           callback, CallerContext.getCurrent(), result, e);
       if (e == null) {
+        LOG.info("BZL#Test. asyncRouterServer. excep == null.");
         Message value = null;
         try {
           value = res.res(result);
@@ -134,6 +135,7 @@ public final class AsyncRpcProtocolPBUtil {
         }
         callback.setResponse(value);
       } else {
+        LOG.info("BZL#Test. asyncRouterServer. excep != null.");
         callback.error(e.getCause());
       }
       return null;
