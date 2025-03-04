@@ -33,7 +33,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.locks.ReentrantLock;
 
 import org.apache.hadoop.fs.azurebfs.utils.TracingContext;
-import org.apache.hadoop.util.SubjectUtil;
+import org.apache.hadoop.util.concurrent.HadoopThread;
 import org.apache.hadoop.classification.VisibleForTesting;
 
 /**
@@ -91,7 +91,7 @@ final class ReadBufferManager {
       freeList.add(i);
     }
     for (int i = 0; i < NUM_THREADS; i++) {
-      Thread t = new Thread(SubjectUtil.wrap(new ReadBufferWorker(i)));
+      Thread t = new HadoopThread(new ReadBufferWorker(i));
       t.setDaemon(true);
       threads[i] = t;
       t.setName("ABFS-prefetch-" + i);
