@@ -36,7 +36,7 @@ import org.apache.hadoop.test.HadoopTestBase;
 import org.apache.hadoop.thirdparty.com.google.common.util.concurrent.ListenableFuture;
 import org.apache.hadoop.thirdparty.com.google.common.util.concurrent.ListeningExecutorService;
 import org.apache.hadoop.util.BlockingThreadPoolExecutorService;
-
+import org.apache.hadoop.util.concurrent.HadoopThread;
 import org.assertj.core.api.Assertions;
 import org.junit.Test;
 
@@ -118,9 +118,9 @@ public class TestFileSystemCaching extends HadoopTestBase {
   @Test
   public void testCacheEnabledWithInitializeForeverFS() throws Exception {
     final Configuration conf = new Configuration();
-    Thread t = new Thread() {
+    HadoopThread t = new HadoopThread() {
       @Override
-      public void run() {
+      public void work() {
         conf.set("fs.localfs1.impl", "org.apache.hadoop.fs." +
          "TestFileSystemCaching$InitializeForeverFileSystem");
         try {

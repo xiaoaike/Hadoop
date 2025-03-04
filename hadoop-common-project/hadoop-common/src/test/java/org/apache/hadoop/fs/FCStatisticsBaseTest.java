@@ -39,6 +39,7 @@ import org.junit.Test;
 
 import java.util.function.Supplier;
 import org.apache.hadoop.thirdparty.com.google.common.util.concurrent.Uninterruptibles;
+import org.apache.hadoop.util.concurrent.HadoopThread;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -71,9 +72,9 @@ public abstract class FCStatisticsBaseTest {
     stats.incrementWriteOps(123);
     Assert.assertEquals(123, stats.getWriteOps());
     
-    Thread thread = new Thread() {
+    HadoopThread thread = new HadoopThread() {
       @Override
-      public void run() {
+      public void work() {
         stats.incrementWriteOps(1);
       }
     };

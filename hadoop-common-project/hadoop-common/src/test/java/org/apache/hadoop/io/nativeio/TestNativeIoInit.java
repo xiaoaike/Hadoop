@@ -22,6 +22,7 @@ import static org.junit.Assume.assumeTrue;
 import java.io.IOException;
 
 import org.apache.hadoop.fs.Path;
+import org.apache.hadoop.util.concurrent.HadoopThread;
 import org.junit.Test;
 
 /**
@@ -42,15 +43,15 @@ public class TestNativeIoInit {
    */
   @Test(timeout = 10000)
   public void testDeadlockLinux() throws Exception {
-    Thread one = new Thread() {
+    Thread one = new HadoopThread() {
       @Override
-      public void run() {
+      public void work() {
         NativeIO.isAvailable();
       }
     };
-    Thread two = new Thread() {
+    Thread two = new HadoopThread() {
       @Override
-      public void run() {
+      public void work() {
         NativeIO.POSIX.isAvailable();
       }
     };
@@ -69,9 +70,9 @@ public class TestNativeIoInit {
         NativeIO.isAvailable();
       }
     };
-    Thread two = new Thread() {
+    Thread two = new HadoopThread() {
       @Override
-      public void run() {
+      public void work() {
         try {
           NativeIO.Windows.extendWorkingSetSize(100);
         } catch (IOException e) {
