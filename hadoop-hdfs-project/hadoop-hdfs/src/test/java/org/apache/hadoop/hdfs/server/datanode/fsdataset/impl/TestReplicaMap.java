@@ -126,16 +126,16 @@ public class TestReplicaMap {
   public void testMergeAllWithMultipleReplica() {
     ReplicaMap otherMap = new ReplicaMap(new ReentrantReadWriteLock());
     for (int i = 1; i <= 10; i++) {
-      Block block = new Block(i, i, i);
-      otherMap.add(bpid, new FinalizedReplica(block, null, null));
+      Block b = new Block(i, i, i);
+      otherMap.add(bpid, new FinalizedReplica(b, null, null));
     }
-    ReplicaMap map = new ReplicaMap(new ReentrantReadWriteLock());
+    ReplicaMap m = new ReplicaMap(new ReentrantReadWriteLock());
     for (int i = 11; i <= 20; i++) {
-      Block block = new Block(i, i, i);
-      map.add(bpid, new FinalizedReplica(block, null, null));
+      Block b = new Block(i, i, i);
+      m.add(bpid, new FinalizedReplica(b, null, null));
     }
-    map.mergeAll(otherMap);
-    assertEquals(20, map.size(bpid));
+    m.mergeAll(otherMap);
+    assertEquals(20, m.size(bpid));
   }
 
   @Test
