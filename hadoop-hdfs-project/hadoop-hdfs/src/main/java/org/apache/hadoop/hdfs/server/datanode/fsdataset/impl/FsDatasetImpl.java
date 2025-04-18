@@ -3905,5 +3905,33 @@ class FsDatasetImpl implements FsDatasetSpi<FsVolumeImpl> {
   public long getPendingAsyncDeletions() {
     return asyncDiskService.countPendingDeletions();
   }
+
+  @Override
+  public void hardLinkOneBlock(ExtendedBlock srcBlock, ExtendedBlock dstBlock) throws IOException {
+    FsVolumeImpl v = getVolume(srcBlock);
+    ReplicaInfo srcReplicaInfo = getReplicaInfo(srcBlock);
+
+    File dstTmpDir = v.getBlockPoolSlice(dstBlock.getBlockPoolId()).getTmpDir();
+    File dstMeta = new File(dstTmpDir,
+        DatanodeUtil.getMetaName(dstBlock.getBlockName(), dstBlock.getGenerationStamp()));
+    File dstBlockFile = new File(dstTmpDir, dstBlock.getBlockName());
+
+    File[] files = hardLinkBlockFiles(srcReplicaInfo, dstMeta, dstBlockFile);
+
+    ReplicaInfo dstReplicaInfo = new ReplicaBuilder(ReplicaState.TEMPORARY)
+        .setBlockId(dstBlock.getBlockId())
+        .setGenerationStamp(dstBlock.getGenerationStamp())
+        .setFsVolume(v)
+        .setDirectoryToUse(files[0].getParentFile())
+        .setBytesToReserve(0)
+        .build();
+    dstReplicaInfo.setNumBytes(files[1].length());
+    try (AutoCloseableLock lock = lockManager.writeLock(LockLevel.VOLUME, dstBlock.getBlockPoolId(),
+        v.getStorageID())) {
+      volumeMap.add(dstBlock.getBlockPoolId(), dstReplicaInfo);
+    }
+
+    finalizeNewReplica(dstReplicaInfo, dstBlock);
+  }
 }
 

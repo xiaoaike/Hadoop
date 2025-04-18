@@ -146,6 +146,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.annotation.Nullable;
@@ -263,6 +264,8 @@ import org.apache.hadoop.tracing.TraceUtils;
 import org.apache.hadoop.util.DiskChecker.DiskErrorException;
 import org.apache.hadoop.util.concurrent.HadoopExecutors;
 import org.apache.hadoop.tracing.Tracer;
+
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.eclipse.jetty.util.ajax.JSON;
 
 import org.apache.hadoop.classification.VisibleForTesting;
@@ -470,6 +473,7 @@ public class DataNode extends ReconfigurableBase
   private DataSetLockManager dataSetLockManager;
 
   private final ExecutorService xferService;
+  private final ExecutorService copyBlockCrossNamespaceExecutor;
 
   @Nullable
   private final StorageLocationChecker storageLocationChecker;
@@ -517,6 +521,8 @@ public class DataNode extends ReconfigurableBase
     storageLocationChecker = null;
     volumeChecker = new DatasetVolumeChecker(conf, new Timer());
     this.xferService =
+        HadoopExecutors.newCachedThreadPool(new Daemon.DaemonFactory());
+    this.copyBlockCrossNamespaceExecutor =
         HadoopExecutors.newCachedThreadPool(new Daemon.DaemonFactory());
     double congestionRationTmp = conf.getDouble(DFSConfigKeys.DFS_PIPELINE_CONGESTION_RATIO,
         DFSConfigKeys.DFS_PIPELINE_CONGESTION_RATIO_DEFAULT);
@@ -583,7 +589,8 @@ public class DataNode extends ReconfigurableBase
           "File descriptor passing was not configured.";
       LOG.debug(this.fileDescriptorPassingDisabledReason);
     }
-
+    this.copyBlockCrossNamespaceExecutor =
+        HadoopExecutors.newCachedThreadPool(new Daemon.DaemonFactory());
     this.socketFactory = NetUtils.getDefaultSocketFactory(conf);
 
     try {
@@ -2593,8 +2600,11 @@ public class DataNode extends ReconfigurableBase
     // wait reconfiguration thread, if any, to exit
     shutdownReconfigurationTask();
 
-    LOG.info("Waiting up to 30 seconds for transfer threads to complete");
+    LOG.info("Waiting up to 15 seconds for transfer threads to complete");
     HadoopExecutors.shutdown(this.xferService, LOG, 15L, TimeUnit.SECONDS);
+
+    LOG.info("Waiting up to 15 seconds for copyBlockCrossNamespaceExecutor threads to complete");
+    HadoopExecutors.shutdown(this.copyBlockCrossNamespaceExecutor, LOG, 15L, TimeUnit.SECONDS);
 
     // wait for all data receiver threads to exit
     if (this.threadGroup != null) {
@@ -2827,6 +2837,7 @@ public class DataNode extends ReconfigurableBase
     LOG.warn(msg);
   }
 
+  @SuppressFBWarnings("RV_RETURN_VALUE_IGNORED_BAD_PRACTICE")
   @VisibleForTesting
   void transferBlock(ExtendedBlock block, DatanodeInfo[] xferTargets,
       StorageType[] xferTargetStorageTypes, String[] xferTargetStorageIDs)
@@ -2888,7 +2899,7 @@ public class DataNode extends ReconfigurableBase
           xferTargetStorageTypes, xferTargetStorageIDs, block,
           BlockConstructionStage.PIPELINE_SETUP_CREATE, "");
 
-      this.xferService.execute(dataTransferTask);
+      this.xferService.submit(dataTransferTask);
     }
   }
 
@@ -2999,11 +3010,12 @@ public class DataNode extends ReconfigurableBase
    * Used for transferring a block of data.  This class
    * sends a piece of data to another DataNode.
    */
-  private class DataTransfer implements Runnable {
+  private class DataTransfer implements Callable<Void> {
     final DatanodeInfo[] targets;
     final StorageType[] targetStorageTypes;
     final private String[] targetStorageIds;
-    final ExtendedBlock b;
+    final private ExtendedBlock source;
+    private ExtendedBlock target;
     final BlockConstructionStage stage;
     final private DatanodeRegistration bpReg;
     final String clientname;
@@ -3011,51 +3023,65 @@ public class DataNode extends ReconfigurableBase
 
     /** Throttle to block replication when data transfers or writes. */
     private DataTransferThrottler throttler;
+    private boolean copyBlockCrossNamespace;
 
     /**
-     * Connect to the first item in the target list.  Pass along the 
+     * Connect to the first item in the target list.  Pass along the
      * entire target list, the block, and the data.
      */
     DataTransfer(DatanodeInfo targets[], StorageType[] targetStorageTypes,
-        String[] targetStorageIds, ExtendedBlock b,
+        String[] targetStorageIds, ExtendedBlock source,
         BlockConstructionStage stage, final String clientname) {
       DataTransferProtocol.LOG.debug("{}: {} (numBytes={}), stage={}, " +
               "clientname={}, targets={}, target storage types={}, " +
-              "target storage IDs={}", getClass().getSimpleName(), b,
-          b.getNumBytes(), stage, clientname, Arrays.asList(targets),
+              "target storage IDs={}", getClass().getSimpleName(), source,
+          source.getNumBytes(), stage, clientname, Arrays.asList(targets),
           targetStorageTypes == null ? "[]" :
               Arrays.asList(targetStorageTypes),
           targetStorageIds == null ? "[]" : Arrays.asList(targetStorageIds));
       this.targets = targets;
       this.targetStorageTypes = targetStorageTypes;
       this.targetStorageIds = targetStorageIds;
-      this.b = b;
+      this.source = source;
+      this.target = source;
+      this.copyBlockCrossNamespace = false;
       this.stage = stage;
-      BPOfferService bpos = blockPoolManager.get(b.getBlockPoolId());
+      BPOfferService bpos = blockPoolManager.get(source.getBlockPoolId());
       bpReg = bpos.bpRegistration;
       this.clientname = clientname;
       this.cachingStrategy =
           new CachingStrategy(true, getDnConf().readaheadLength);
       if (isTransfer(stage, clientname)) {
         this.throttler = xserver.getTransferThrottler();
-      } else if(isWrite(stage)) {
+      } else if (isWrite(stage)) {
         this.throttler = xserver.getWriteThrottler();
       }
     }
 
+    DataTransfer(DatanodeInfo[] targets, StorageType[] targetStorageTypes,
+        String[] targetStorageIds, ExtendedBlock source, ExtendedBlock target,
+        BlockConstructionStage stage, final String clientname) {
+      this(targets, targetStorageTypes, targetStorageIds, source, stage, clientname);
+      this.target = target;
+      this.copyBlockCrossNamespace = true;
+    }
+
     /**
      * Do the deed, write the bytes
+     *
+     * @return
      */
     @Override
-    public void run() {
+    public Void call() throws IOException {
       incrementXmitsInProgress();
       Socket sock = null;
       DataOutputStream out = null;
       DataInputStream in = null;
       BlockSender blockSender = null;
       final boolean isClient = clientname.length() > 0;
-      
+
       try {
+        DataNodeFaultInjector.get().transferThrowException();
         final String dnAddr = targets[0].getXferAddr(connectToDnViaHostname);
         InetSocketAddress curTarget = NetUtils.createSocketAddr(dnAddr);
         LOG.debug("Connecting to datanode {}", dnAddr);
@@ -3067,32 +3093,31 @@ public class DataNode extends ReconfigurableBase
         //
         // Header info
         //
-        Token<BlockTokenIdentifier> accessToken = getBlockAccessToken(b,
+        Token<BlockTokenIdentifier> accessToken = getBlockAccessToken(target,
             EnumSet.of(BlockTokenIdentifier.AccessMode.WRITE),
             targetStorageTypes, targetStorageIds);
 
-        long writeTimeout = dnConf.socketWriteTimeout + 
-                            HdfsConstants.WRITE_TIMEOUT_EXTENSION * (targets.length-1);
+        long writeTimeout = dnConf.socketWriteTimeout +
+            HdfsConstants.WRITE_TIMEOUT_EXTENSION * (targets.length - 1);
         OutputStream unbufOut = NetUtils.getOutputStream(sock, writeTimeout);
         InputStream unbufIn = NetUtils.getInputStream(sock);
-        DataEncryptionKeyFactory keyFactory =
-          getDataEncryptionKeyFactoryForBlock(b);
+        DataEncryptionKeyFactory keyFactory = getDataEncryptionKeyFactoryForBlock(source);
         IOStreamPair saslStreams = saslClient.socketSend(sock, unbufOut,
           unbufIn, keyFactory, accessToken, bpReg);
         unbufOut = saslStreams.out;
         unbufIn = saslStreams.in;
-        
+
         out = new DataOutputStream(new BufferedOutputStream(unbufOut,
             DFSUtilClient.getSmallBufferSize(getConf())));
         in = new DataInputStream(unbufIn);
-        blockSender = new BlockSender(b, 0, b.getNumBytes(), 
+        blockSender = new BlockSender(source, 0, source.getNumBytes(),
             false, false, true, DataNode.this, null, cachingStrategy);
         DatanodeInfo srcNode = new DatanodeInfoBuilder().setNodeID(bpReg)
             .build();
 
         String storageId = targetStorageIds.length > 0 ?
             targetStorageIds[0] : null;
-        new Sender(out).writeBlock(b, targetStorageTypes[0], accessToken,
+        new Sender(out).writeBlock(target, targetStorageTypes[0], accessToken,
             clientname, targets, targetStorageTypes, srcNode,
             stage, 0, 0, 0, 0, blockSender.getChecksum(), cachingStrategy,
             false, false, null, storageId,
@@ -3104,7 +3129,7 @@ public class DataNode extends ReconfigurableBase
         // no response necessary
         LOG.info("{}, at {}: Transmitted {} (numBytes={}) to {}",
             getClass().getSimpleName(), DataNode.this.getDisplayName(),
-            b, b.getNumBytes(), curTarget);
+            source, source.getNumBytes(), curTarget);
 
         // read ack
         if (isClient) {
@@ -3125,11 +3150,17 @@ public class DataNode extends ReconfigurableBase
           metrics.incrBlocksReplicated();
         }
       } catch (IOException ie) {
-        handleBadBlock(b, ie, false);
-        LOG.warn("{}:Failed to transfer {} to {} got",
-            bpReg, b, targets[0], ie);
+        if (copyBlockCrossNamespace) {
+          throw ie;
+        }
+        handleBadBlock(source, ie, false);
+        LOG.warn("{}:Failed to transfer {} to {}  got",
+            bpReg, source, targets[0], ie);
       } catch (Throwable t) {
-        LOG.error("Failed to transfer block {}", b, t);
+        LOG.error("Failed to transfer block {}", source, t);
+        if (copyBlockCrossNamespace) {
+          throw t;
+        }
       } finally {
         decrementXmitsInProgress();
         IOUtils.closeStream(blockSender);
@@ -3137,11 +3168,12 @@ public class DataNode extends ReconfigurableBase
         IOUtils.closeStream(in);
         IOUtils.closeSocket(sock);
       }
+      return null;
     }
 
     @Override
     public String toString() {
-      return "DataTransfer " + b + " to " + Arrays.asList(targets);
+      return "DataTransfer " + source + " to " + Arrays.asList(targets);
     }
   }
 
@@ -4387,5 +4419,93 @@ public class DataNode extends ReconfigurableBase
   @VisibleForTesting
   public BlockPoolManager getBlockPoolManager() {
     return blockPoolManager;
+  }
+
+  public void copyBlockCrossNamespace(ExtendedBlock sourceBlk, ExtendedBlock targetBlk,
+      DatanodeInfo targetDn) throws IOException {
+    if (!data.isValidBlock(sourceBlk)) {
+      // block does not exist or is under-construction
+      String errStr =
+          "copyBlock:(" + this.getInfoPort() + ") Can't send invalid block " + sourceBlk + " "
+              + data.getReplicaString(sourceBlk.getBlockPoolId(), sourceBlk.getBlockId());
+      LOG.info(errStr);
+      throw new IOException(errStr);
+    }
+    long onDiskLength = data.getLength(sourceBlk);
+    if (sourceBlk.getNumBytes() > onDiskLength) {
+      // Shorter on-disk len indicates corruption so report NN the corrupt block
+      String msg = "copyBlock: Can't replicate block " + sourceBlk + " because on-disk length "
+          + onDiskLength + " is shorter than provided length " + sourceBlk.getNumBytes();
+      LOG.info(msg);
+      throw new IOException(msg);
+    }
+    LOG.info("{} copyBlock: Starting thread to transfer block {} from {} to {} ({})",
+        getDatanodeInfo(), sourceBlk, this.getDatanodeUuid(), targetDn.getDatanodeUuid(), targetDn);
+    Future<?> result;
+    if (this.getDatanodeUuid().equals(targetDn.getDatanodeUuid())) {
+      result = copyBlockCrossNamespaceExecutor.submit(new LocalBlockCopy(sourceBlk, targetBlk));
+    } else {
+      result = copyBlockCrossNamespaceExecutor.submit(
+          new DataCopy(targetDn, sourceBlk, targetBlk).getDataTransfer());
+    }
+    try {
+      result.get(getDnConf().getCopyBlockCrossNamespaceSocketTimeout(), TimeUnit.MILLISECONDS);
+    } catch (ExecutionException | InterruptedException | TimeoutException e) {
+      LOG.error(e.getMessage());
+      throw new IOException(e);
+    }
+  }
+
+  private class DataCopy {
+    private final DataTransfer dataTransfer;
+
+    DataCopy(DatanodeInfo targetDn, ExtendedBlock sourceBlk, ExtendedBlock targetBlk) {
+      FsVolumeImpl volume = (FsVolumeImpl) data.getVolume(sourceBlk);
+      StorageType storageType = volume.getStorageType();
+      String storageId = volume.getStorageID();
+
+      DatanodeInfo[] targets = new DatanodeInfo[] {targetDn};
+      StorageType[] targetStorageTypes = new StorageType[] {storageType};
+      String[] targetStorageIds = new String[] {storageId};
+      dataTransfer =
+          new DataTransfer(targets, targetStorageTypes, targetStorageIds, sourceBlk, targetBlk,
+              PIPELINE_SETUP_CREATE, "");
+    }
+
+    public DataTransfer getDataTransfer() {
+      return dataTransfer;
+    }
+  }
+
+  class LocalBlockCopy implements Callable<Boolean> {
+    private ExtendedBlock sourceBlk = null;
+    private ExtendedBlock targetBlk = null;
+
+    LocalBlockCopy(ExtendedBlock sourceBlk, ExtendedBlock targetBlk) {
+      this.sourceBlk = sourceBlk;
+      this.targetBlk = targetBlk;
+    }
+
+    public Boolean call() throws IOException {
+      try {
+        targetBlk.setNumBytes(sourceBlk.getNumBytes());
+        data.hardLinkOneBlock(sourceBlk, targetBlk);
+        FsVolumeSpi v = (FsVolumeSpi) (getFSDataset().getVolume(targetBlk));
+        closeBlock(targetBlk, null, v.getStorageID(), v.isTransientStorage());
+
+        BlockLocalPathInfo srcBlpi = data.getBlockLocalPathInfo(sourceBlk);
+        BlockLocalPathInfo dstBlpi = data.getBlockLocalPathInfo(targetBlk);
+        LOG.info("{}: Hardlinked {} ( {} {} ) to {} ( {} {} ).", getClass().getSimpleName(),
+            sourceBlk, srcBlpi.getBlockPath(), srcBlpi.getMetaPath(), targetBlk,
+            dstBlpi.getBlockPath(), dstBlpi.getMetaPath());
+
+        metrics.incrBlocksReplicatedViaHardlink();
+      } catch (IOException e) {
+        LOG.warn("Local block copy from {} to {} failed: {}", sourceBlk.getBlockName(),
+            targetBlk.getBlockName(), e);
+        throw e;
+      }
+      return true;
+    }
   }
 }
