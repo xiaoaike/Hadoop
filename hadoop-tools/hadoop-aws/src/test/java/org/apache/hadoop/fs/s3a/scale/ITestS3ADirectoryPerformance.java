@@ -239,7 +239,7 @@ public class ITestS3ADirectoryPerformance extends S3AScaleTestBase {
       final AuditSpan span = fs.getAuditSpanSource()
           .createSpan(OBJECT_PUT_REQUESTS.getSymbol(), dir.toString(), null);
       final WriteOperationHelper writeOperationHelper
-          = fs.getWriteOperationHelper();
+          = fs.createWriteOperationHelper(span);
       final RequestFactory requestFactory
           = writeOperationHelper.getRequestFactory();
       List<CompletableFuture<PutObjectResponse>> futures =

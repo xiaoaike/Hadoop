@@ -26,11 +26,13 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import software.amazon.awssdk.awscore.exception.AwsServiceException;
+import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadRequest;
 import software.amazon.awssdk.services.s3.model.CompleteMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.CompletedPart;
 import software.amazon.awssdk.services.s3.model.CreateMultipartUploadRequest;
+import software.amazon.awssdk.services.s3.model.CreateMultipartUploadResponse;
 import software.amazon.awssdk.services.s3.model.MultipartUpload;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.PutObjectResponse;
@@ -43,18 +45,15 @@ import org.slf4j.LoggerFactory;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
 import org.apache.hadoop.conf.Configuration;
-import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.PathIOException;
 import org.apache.hadoop.fs.s3a.api.RequestFactory;
 import org.apache.hadoop.fs.s3a.impl.PutObjectOptions;
-import org.apache.hadoop.fs.s3a.impl.StoreContext;
-import org.apache.hadoop.fs.s3a.statistics.S3AStatisticsContext;
 import org.apache.hadoop.fs.statistics.DurationTrackerFactory;
 import org.apache.hadoop.fs.store.audit.AuditSpan;
 import org.apache.hadoop.fs.store.audit.AuditSpanSource;
 import org.apache.hadoop.util.functional.CallableRaisingIOE;
 
-import static org.apache.hadoop.util.Preconditions.checkNotNull;
+import static java.util.Objects.requireNonNull;
 import static org.apache.hadoop.fs.s3a.Invoker.*;
 import static org.apache.hadoop.fs.store.audit.AuditingFunctions.withinAuditSpan;
 
@@ -81,7 +80,7 @@ import static org.apache.hadoop.fs.store.audit.AuditingFunctions.withinAuditSpan
  * This API is for internal use only.
  * Span scoping: This helper is instantiated with span; it will be used
  * before operations which query/update S3
- *
+ * <p>
  * History
  * <pre>
  * - A nested class in S3AFileSystem
@@ -89,6 +88,7 @@ import static org.apache.hadoop.fs.store.audit.AuditingFunctions.withinAuditSpan
  * - [HADOOP-13786] A separate class, single instance in S3AFS
  * - [HDFS-13934] Split into interface and implementation
  * - [HADOOP-15711] Adds audit tracking; one instance per use.
+ * - [HADOOP-19569] Bond to S3AStore services, removing all use of S3AFS.
  * </pre>
  */
 @InterfaceAudience.Private
@@ -96,11 +96,6 @@ import static org.apache.hadoop.fs.store.audit.AuditingFunctions.withinAuditSpan
 public class WriteOperationHelper implements WriteOperations {
   private static final Logger LOG =
       LoggerFactory.getLogger(WriteOperationHelper.class);
-
-  /**
-   * Owning filesystem.
-   */
-  private final S3AFileSystem owner;
 
   /**
    * Invoker for operations; uses the S3A retry policy and calls int
@@ -115,16 +110,6 @@ public class WriteOperationHelper implements WriteOperations {
   private final String bucket;
 
   /**
-   * statistics context.
-   */
-  private final S3AStatisticsContext statisticsContext;
-
-  /**
-   * Store Context; extracted from owner.
-   */
-  private final StoreContext storeContext;
-
-  /**
    * Source of Audit spans.
    */
   private final AuditSpanSource auditSpanSource;
@@ -132,7 +117,7 @@ public class WriteOperationHelper implements WriteOperations {
   /**
    * Audit Span.
    */
-  private AuditSpan auditSpan;
+  private final AuditSpan auditSpan;
 
   /**
    * Factory for AWS requests.
@@ -142,34 +127,26 @@ public class WriteOperationHelper implements WriteOperations {
   /**
    * WriteOperationHelper callbacks.
    */
-  private final WriteOperationHelperCallbacks writeOperationHelperCallbacks;
+  private final WriteOperationHelperCallbacks callbacks;
 
   /**
    * Constructor.
-   * @param owner owner FS creating the helper
-   * @param conf Configuration object
-   * @param statisticsContext statistics context
    * @param auditSpanSource source of spans
    * @param auditSpan span to activate
-   * @param writeOperationHelperCallbacks callbacks used by writeOperationHelper
+   * @param callbacks callbacks used by writeOperationHelper
    */
-  protected WriteOperationHelper(S3AFileSystem owner,
-      Configuration conf,
-      S3AStatisticsContext statisticsContext,
+  protected WriteOperationHelper(
       final AuditSpanSource auditSpanSource,
       final AuditSpan auditSpan,
-      final WriteOperationHelperCallbacks writeOperationHelperCallbacks) {
-    this.owner = owner;
-    this.invoker = new Invoker(new S3ARetryPolicy(conf),
+      final WriteOperationHelperCallbacks callbacks) {
+    this.conf = requireNonNull(callbacks.getConf());
+    this.invoker = new Invoker(new S3ARetryPolicy(this.conf),
         this::operationRetried);
-    this.conf = conf;
-    this.statisticsContext = statisticsContext;
-    this.storeContext = owner.createStoreContext();
-    this.bucket = owner.getBucket();
-    this.auditSpanSource = auditSpanSource;
-    this.auditSpan = checkNotNull(auditSpan);
-    this.requestFactory = owner.getRequestFactory();
-    this.writeOperationHelperCallbacks = writeOperationHelperCallbacks;
+    this.bucket = requireNonNull(callbacks.getBucket());
+    this.auditSpanSource = requireNonNull(auditSpanSource);
+    this.auditSpan = requireNonNull(auditSpan);
+    this.requestFactory = requireNonNull(callbacks.getRequestFactory());
+    this.callbacks = callbacks;
   }
 
   /**
@@ -183,7 +160,7 @@ public class WriteOperationHelper implements WriteOperations {
       boolean idempotent) {
     LOG.info("{}: Retried {}: {}", text, retries, ex.toString());
     LOG.debug("Stack", ex);
-    owner.operationRetried(text, ex, retries, idempotent);
+    callbacks.operationRetried(text, ex, retries, idempotent);
   }
 
   /**
@@ -280,7 +257,7 @@ public class WriteOperationHelper implements WriteOperations {
             final CreateMultipartUploadRequest.Builder initiateMPURequestBuilder =
                 getRequestFactory().newMultipartUploadRequestBuilder(
                     destKey, options);
-            return owner.initiateMultipartUpload(initiateMPURequestBuilder.build())
+            return callbacks.initiateMultipartUpload(initiateMPURequestBuilder.build())
                 .uploadId();
           });
     }
@@ -319,7 +296,7 @@ public class WriteOperationHelper implements WriteOperations {
           () -> {
             final CompleteMultipartUploadRequest.Builder requestBuilder =
                 getRequestFactory().newCompleteMultipartUploadRequestBuilder(destKey, uploadId, partETags, putOptions);
-            return writeOperationHelperCallbacks.completeMultipartUpload(requestBuilder.build());
+            return callbacks.completeMultipartUpload(requestBuilder.build());
           });
       return uploadResult;
     }
@@ -350,8 +327,8 @@ public class WriteOperationHelper implements WriteOperations {
       AtomicInteger errorCount,
       PutObjectOptions putOptions)
       throws IOException {
-    checkNotNull(uploadId);
-    checkNotNull(partETags);
+    requireNonNull(uploadId);
+    requireNonNull(partETags);
     LOG.debug("Completing multipart upload {} with {} parts",
         uploadId, partETags.size());
     return finalizeMultipartUpload(destKey,
@@ -382,14 +359,14 @@ public class WriteOperationHelper implements WriteOperations {
           true,
           retrying,
           withinAuditSpan(getAuditSpan(), () ->
-              owner.abortMultipartUpload(
+              callbacks.abortMultipartUpload(
                   destKey, uploadId)));
     } else {
       // single pass attempt.
       once("Aborting multipart upload ID " + uploadId,
           destKey,
           withinAuditSpan(getAuditSpan(), () ->
-              owner.abortMultipartUpload(
+              callbacks.abortMultipartUpload(
                   destKey,
                   uploadId)));
     }
@@ -406,7 +383,7 @@ public class WriteOperationHelper implements WriteOperations {
       throws FileNotFoundException, IOException {
     invoker.retry("Aborting multipart commit", upload.key(), true,
         withinAuditSpan(getAuditSpan(),
-            () -> owner.abortMultipartUpload(upload)));
+            () -> callbacks.abortMultipartUpload(upload)));
   }
 
 
@@ -440,7 +417,7 @@ public class WriteOperationHelper implements WriteOperations {
   public List<MultipartUpload> listMultipartUploads(final String prefix)
       throws IOException {
     activateAuditSpan();
-    return owner.listMultipartUploads(prefix);
+    return callbacks.listMultipartUploads(prefix);
   }
 
   /**
@@ -518,7 +495,7 @@ public class WriteOperationHelper implements WriteOperations {
       DurationTrackerFactory durationTrackerFactory)
       throws IOException {
     return retry("Writing Object", putObjectRequest.key(), true, withinAuditSpan(getAuditSpan(),
-        () -> owner.putObjectDirect(putObjectRequest, putOptions, uploadData,
+        () -> callbacks.putObjectDirect(putObjectRequest, putOptions, uploadData,
             durationTrackerFactory)));
   }
 
@@ -533,9 +510,7 @@ public class WriteOperationHelper implements WriteOperations {
   public void revertCommit(String destKey) throws IOException {
     once("revert commit", destKey,
         withinAuditSpan(getAuditSpan(), () -> {
-          Path destPath = owner.keyToQualifiedPath(destKey);
-          owner.deleteObjectAtPath(destPath,
-              destKey, true);
+          callbacks.deleteObjectAtPath(destKey, true);
         }));
   }
 
@@ -559,8 +534,8 @@ public class WriteOperationHelper implements WriteOperations {
       List<CompletedPart> partETags,
       long length)
       throws IOException {
-    checkNotNull(uploadId);
-    checkNotNull(partETags);
+    requireNonNull(uploadId);
+    requireNonNull(partETags);
     LOG.debug("Completing multipart upload {} with {} parts",
         uploadId, partETags.size());
     return finalizeMultipartUpload(destKey,
@@ -588,7 +563,7 @@ public class WriteOperationHelper implements WriteOperations {
         request.key(),
         true,
         withinAuditSpan(getAuditSpan(),
-            () -> writeOperationHelperCallbacks.uploadPart(request,
+            () -> callbacks.uploadPart(request,
                 body,
                 durationTrackerFactory)));
   }
@@ -611,7 +586,7 @@ public class WriteOperationHelper implements WriteOperations {
 
   @Override
   public void incrementWriteOperations() {
-    owner.incrementWriteOperations();
+    callbacks.incrementWriteOperations();
   }
 
   /**
@@ -634,6 +609,28 @@ public class WriteOperationHelper implements WriteOperations {
    * Callbacks for writeOperationHelper.
    */
   public interface WriteOperationHelperCallbacks {
+
+    /**
+     * PUT an object directly (i.e. not via the transfer manager).
+     * Byte length is calculated from the file length, or, if there is no
+     * file, from the content length of the header.
+     *
+     * Retry Policy: none.
+     * Auditing: must be inside an audit span.
+     * <i>Important: this call will close any input stream in the request.</i>
+     * @param putObjectRequest the request
+     * @param putOptions put object options
+     * @param uploadData data to be uploaded
+     * @param durationTrackerFactory factory for duration tracking
+     * @return the upload initiated
+     * @throws SdkException on problems
+     */
+    @Retries.OnceRaw()
+    PutObjectResponse putObjectDirect(PutObjectRequest putObjectRequest,
+        PutObjectOptions putOptions,
+        S3ADataBlocks.BlockUploadData uploadData,
+        DurationTrackerFactory durationTrackerFactory)
+        throws SdkException;
 
     /**
      * Initiates a complete multi-part upload request.
@@ -663,6 +660,94 @@ public class WriteOperationHelper implements WriteOperations {
         RequestBody body,
         DurationTrackerFactory durationTrackerFactory)
         throws AwsServiceException, UncheckedIOException;
+
+    /**
+     * Callback from {@link Invoker} when an operation is retried.
+     * @param text text of the operation
+     * @param ex exception
+     * @param retries number of retries
+     * @param idempotent is the method idempotent
+     */
+    void operationRetried(
+        String text,
+        Exception ex,
+        int retries,
+        boolean idempotent);
+
+    /**
+     * Initiate a multipart upload from the preconfigured request.
+     * Retry policy: none + untranslated.
+     * @param request request to initiate
+     * @return the result of the call
+     * @throws SdkException on failures inside the AWS SDK
+     * @throws IOException Other IO problems
+     */
+    @Retries.OnceRaw
+    CreateMultipartUploadResponse initiateMultipartUpload(
+        CreateMultipartUploadRequest request) throws IOException;
+
+    /**
+     * Abort a multipart upload.
+     * Retry policy: none.
+     * @param upload the listed upload to abort.
+     * @throws IOException IO failure, including any uprated SdkException
+     */
+    @Retries.OnceTranslated
+    void abortMultipartUpload(MultipartUpload upload) throws IOException;
+
+    @Retries.OnceTranslated
+    void abortMultipartUpload(String destKey, String uploadId) throws IOException;
+
+    /**
+     * List in-progress multipart uploads under a path: limited to the first
+     * few hundred.
+     * @param prefix prefix for uploads to list
+     * @return a list of in-progress multipart uploads
+     * @throws IOException on problems
+     */
+    @Retries.RetryTranslated
+    List<MultipartUpload> listMultipartUploads(String prefix)
+        throws IOException;
+
+    /**
+     * Delete an object after acquiring write capacity.
+     * This call does <i>not</i> create any mock parent entries.
+     * Retry policy: retry untranslated; delete considered idempotent.
+     * @param key key of entry
+     * @param isFile is the path a file (used for instrumentation only)
+     * @throws SdkException problems working with S3
+     * @throws UncheckedIOException from invoker signature only -should not be raised.
+     */
+    @Retries.RetryRaw
+    void deleteObjectAtPath(
+        String key,
+        boolean isFile)
+        throws SdkException, UncheckedIOException;
+
+    /**
+     * Increment the write operation counter.
+     * This is somewhat inaccurate, as it appears to be invoked more
+     * often than needed in progress callbacks.
+     */
+    void incrementWriteOperations();
+
+    /**
+     * Get the name of the bucket this store is bound to.
+     * @return a non-empty string
+     */
+    String getBucket();
+
+    /**
+     * Accessor for the store request factory..
+     * @return request factory
+     */
+    RequestFactory getRequestFactory();
+
+    /**
+     * Get the configuration.
+     * @return configuration of the store
+     */
+    Configuration getConf();
   }
 
 }

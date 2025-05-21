@@ -718,7 +718,7 @@ public abstract class S3GuardTool extends Configured implements Tool,
           fs.createSpan(MULTIPART_UPLOAD_ABORTED,
               prefix, null);
       final WriteOperationHelper writeOperationHelper
-          = fs.getWriteOperationHelper();
+          = fs.createWriteOperationHelper(fs.getActiveAuditSpan());
 
       int count = 0;
       while (uploads.hasNext()) {
