@@ -28,6 +28,7 @@ import java.util.Optional;
 import software.amazon.awssdk.awscore.AwsExecutionAttribute;
 import software.amazon.awssdk.core.SdkRequest;
 import software.amazon.awssdk.core.interceptor.Context;
+import software.amazon.awssdk.core.interceptor.ExecutionAttribute;
 import software.amazon.awssdk.core.interceptor.ExecutionAttributes;
 import software.amazon.awssdk.http.SdkHttpRequest;
 import software.amazon.awssdk.http.SdkHttpResponse;
@@ -49,6 +50,7 @@ import org.apache.hadoop.fs.s3a.audit.AuditSpanS3A;
 import org.apache.hadoop.fs.store.LogExactlyOnce;
 import org.apache.hadoop.fs.store.audit.HttpReferrerAuditHeader;
 import org.apache.hadoop.security.UserGroupInformation;
+import software.amazon.s3.analyticsaccelerator.request.RequestAttributes;
 
 import static org.apache.hadoop.fs.audit.AuditConstants.DELETE_KEYS_SIZE;
 import static org.apache.hadoop.fs.audit.AuditConstants.PARAM_FILESYSTEM_ID;
@@ -84,7 +86,6 @@ public class LoggingAuditor
    */
   private static final Logger LOG =
       LoggerFactory.getLogger(LoggingAuditor.class);
-
 
   /**
    * Some basic analysis for the logs.
@@ -390,6 +391,8 @@ public class LoggingAuditor
       // for delete op, attach the number of files to delete
       attachDeleteKeySizeAttribute(sdkRequest);
 
+
+
       // build the referrer header
       final String header = referrer.buildHttpReferrer();
       // update the outer class's field.
@@ -400,6 +403,18 @@ public class LoggingAuditor
             .appendHeader(HEADER_REFERRER, header)
             .build();
       }
+
+      String spanId = executionAttributes.getAttribute(RequestAttributes.SPAN_ID);
+      String operationName = executionAttributes.getAttribute(RequestAttributes.OPERATION_NAME);
+
+
+      LOG.debug("AAL: [{}] {} Executing {} with {}; {}",
+              currentThreadID(),
+              spanId,
+              operationName,
+              analyzer.analyze(context.request()),
+              header);
+
       if (LOG.isDebugEnabled()) {
         LOG.debug("[{}] {} Executing {} with {}; {}",
             currentThreadID(),
@@ -535,10 +550,10 @@ public class LoggingAuditor
           + UNAUDITED_OPERATION + " " + error;
       if (isRequestNotAlwaysInSpan(context.request())) {
         // can get by auditing during a copy, so don't overreact
-        LOG.debug(unaudited);
+      //  LOG.debug(unaudited);
       } else {
         final RuntimeException ex = new AuditFailureException(unaudited);
-        LOG.debug(unaudited, ex);
+      //  LOG.debug(unaudited, ex);
         if (isRejectOutOfSpan()) {
           throw ex;
         }

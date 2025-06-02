@@ -147,8 +147,15 @@ public abstract class AbstractOperationAuditor extends AbstractService
    * @return a unique span ID.
    */
   protected final String createSpanID() {
+
+
+    long x = SPAN_ID_COUNTER.incrementAndGet();
+
+    LOG.info("CREATING SPAN-ID {}", x);
+
+
     return String.format("%s-%08d",
-        auditorID, SPAN_ID_COUNTER.incrementAndGet());
+        auditorID, x);
   }
 
   /**
