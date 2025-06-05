@@ -49,7 +49,6 @@ import org.apache.hadoop.fs.s3a.audit.AuditSpanS3A;
 import org.apache.hadoop.fs.store.LogExactlyOnce;
 import org.apache.hadoop.fs.store.audit.HttpReferrerAuditHeader;
 import org.apache.hadoop.security.UserGroupInformation;
-import software.amazon.s3.analyticsaccelerator.request.RequestAttributes;
 
 import static org.apache.hadoop.fs.audit.AuditConstants.DELETE_KEYS_SIZE;
 import static org.apache.hadoop.fs.audit.AuditConstants.PARAM_FILESYSTEM_ID;
@@ -71,6 +70,8 @@ import static org.apache.hadoop.fs.s3a.audit.S3AAuditConstants.UNAUDITED_OPERATI
 import static org.apache.hadoop.fs.s3a.commit.CommitUtils.extractJobID;
 import static org.apache.hadoop.fs.s3a.impl.HeaderProcessing.HEADER_REFERRER;
 import static org.apache.hadoop.fs.s3a.statistics.impl.StatisticsFromAwsSdkImpl.mapErrorStatusCodeToStatisticName;
+import static software.amazon.s3.analyticsaccelerator.request.Constants.OPERATION_NAME;
+import static software.amazon.s3.analyticsaccelerator.request.Constants.SPAN_ID;
 
 /**
  * The LoggingAuditor logs operations at DEBUG (in SDK Request) and
@@ -396,10 +397,10 @@ public class LoggingAuditor
       boolean isRequestAuditedOutsideCurrentSpan = isRequestAuditedOutsideOfCurrentSpan(executionAttributes);
 
       String spanId = isRequestAuditedOutsideCurrentSpan ?
-              executionAttributes.getAttribute(RequestAttributes.SPAN_ID) : getSpanId();
+              executionAttributes.getAttribute(SPAN_ID) : getSpanId();
 
       String operationName = isRequestAuditedOutsideCurrentSpan ?
-              executionAttributes.getAttribute(RequestAttributes.OPERATION_NAME) : getOperationName();
+              executionAttributes.getAttribute(OPERATION_NAME) : getOperationName();
 
       if (isRequestAuditedOutsideCurrentSpan) {
         this.headerBuilder.withSpanId(spanId);
