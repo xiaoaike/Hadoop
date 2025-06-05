@@ -39,7 +39,7 @@ import org.apache.hadoop.security.authorize.ProxyUsers;
 import org.apache.hadoop.test.GenericTestUtils;
 import org.apache.hadoop.test.GenericTestUtils.LogCapturer;
 import org.apache.hadoop.util.Lists;
-
+import org.apache.hadoop.util.concurrent.HadoopThread;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -314,7 +314,7 @@ public class TestAuditLogger {
           .build();
       CallerContext.setCurrent(context);
       LOG.info("Set current caller context as {}", CallerContext.getCurrent());
-      Thread child = new Thread(new Runnable()
+      Thread child = new HadoopThread(new Runnable()
       {
         @Override
         public void run() {
@@ -341,7 +341,7 @@ public class TestAuditLogger {
               .setSignature("L".getBytes(CallerContext.SIGNATURE_ENCODING))
               .build();
       LOG.info("Set current caller context as {}", CallerContext.getCurrent());
-      child = new Thread(new Runnable()
+      child = new HadoopThread(new Runnable()
       {
         @Override
         public void run() {

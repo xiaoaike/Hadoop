@@ -24,7 +24,7 @@ import org.apache.hadoop.yarn.conf.YarnConfiguration;
 import org.apache.hadoop.yarn.server.resourcemanager.monitor.invariants.MetricsInvariantChecker;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
-import org.junit.Assume;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;
 
@@ -57,8 +57,8 @@ public abstract class BaseSLSRunnerTest {
 
   @BeforeAll
   public static void checkForJavaScript() {
-    Assume.assumeNotNull("JavaScript engine not available (JEP 372)",
-        new ScriptEngineManager().getEngineByName("JavaScript"));
+    Assumptions.assumeFalse(new ScriptEngineManager().getEngineByName("JavaScript") == null,
+        "JavaScript engine not available (JEP 372)");
   }
 
   @BeforeEach

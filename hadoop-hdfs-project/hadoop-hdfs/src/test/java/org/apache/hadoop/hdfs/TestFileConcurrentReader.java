@@ -38,6 +38,7 @@ import org.apache.hadoop.hdfs.server.namenode.LeaseManager;
 import org.apache.hadoop.io.IOUtils;
 import org.apache.hadoop.test.GenericTestUtils;
 import org.apache.hadoop.util.StringUtils;
+import org.apache.hadoop.util.concurrent.HadoopThread;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Ignore;
@@ -218,7 +219,7 @@ public class TestFileConcurrentReader {
     final AtomicReference<String> errorMessage = new AtomicReference<String>();
     final FSDataOutputStream out = fileSystem.create(file);
     
-    final Thread writer = new Thread(new Runnable() {
+    final Thread writer = new HadoopThread(new Runnable() {
       @Override
       public void run() {
         try {
@@ -238,7 +239,7 @@ public class TestFileConcurrentReader {
       }
     });
     
-    Thread opener = new Thread(new Runnable() {
+    Thread opener = new HadoopThread(new Runnable() {
       @Override
       public void run() {
         try {
@@ -339,7 +340,7 @@ public class TestFileConcurrentReader {
     final AtomicBoolean writerStarted = new AtomicBoolean(false);
     final AtomicBoolean error = new AtomicBoolean(false);
 
-    final Thread writer = new Thread(new Runnable() {
+    final Thread writer = new HadoopThread(new Runnable() {
       @Override
       public void run() {
         try {
@@ -372,7 +373,7 @@ public class TestFileConcurrentReader {
         }
       }
     });
-    Thread tailer = new Thread(new Runnable() {
+    Thread tailer = new HadoopThread(new Runnable() {
       @Override
       public void run() {
         try {
