@@ -1930,8 +1930,7 @@ public class DatanodeManager {
       if (!pendingList.isEmpty()) {
         // If the block is deleted, the block size will become
         // BlockCommand.NO_ACK (LONG.MAX_VALUE) . This kind of block we don't
-        // need
-        // to send for replication or reconstruction
+        // need to send for replication or reconstruction
         Iterator<BlockTargetPair> iterator = pendingList.iterator();
         while (iterator.hasNext()) {
           BlockTargetPair cmd = iterator.next();
@@ -1962,9 +1961,7 @@ public class DatanodeManager {
       cmds.add(new BlockCommand(DatanodeProtocol.DNA_INVALIDATE, blockPoolId,
           blks));
     }
-    // cache commands
     addCacheCommands(blockPoolId, nodeinfo, cmds);
-    // key update command
     blockManager.addKeyUpdateCommand(cmds, nodeinfo);
 
     // check for balancer bandwidth update
@@ -1972,6 +1969,13 @@ public class DatanodeManager {
       cmds.add(new BalancerBandwidthCommand(nodeinfo.getBalancerBandwidth()));
       // set back to 0 to indicate that datanode has been sent the new value
       nodeinfo.setBalancerBandwidth(0);
+    }
+
+    if (!nodeinfo.getDataNodeBandwidth().isEmpty()) {
+      for (Map.Entry<String, Long> entry : nodeinfo.getDataNodeBandwidth().entrySet()){
+        cmds.add(new DataNodeBandwidthCommand(entry.getValue(), entry.getKey()));
+      }
+      nodeinfo.getDataNodeBandwidth().clear();
     }
 
     Preconditions.checkNotNull(slowPeerTracker, "slowPeerTracker should not be un-assigned");
@@ -2085,7 +2089,25 @@ public class DatanodeManager {
       }
     }
   }
-  
+
+  /**
+   * Tell all datanodes to reset the bandwidth of the specified type.
+   *
+   * A system administrator can tune the datanode bandwidth dynamically by calling
+   * "dfsadmin -setDataNodeBandwidth newbandwidth -type <transfer|write|read>"
+   *
+   * @param bandwidth Bandwidth in bytes per second for all datanodes.
+   * @param type DataNode bandwidth type.
+   * @throws IOException If an I/O error occurred
+   */
+  public void setDataNodeBandwidth(long bandwidth, String type) throws IOException {
+    synchronized(this) {
+      for (DatanodeDescriptor nodeInfo : datanodeMap.values()) {
+        nodeInfo.setDataNodeBandwidth(bandwidth, type);
+      }
+    }
+  }
+
   public void markAllDatanodesStaleAndSetKeyUpdateIfNeed() {
     LOG.info("Marking all datanodes as stale and schedule update block token if need.");
     synchronized (this) {

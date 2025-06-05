@@ -2480,6 +2480,21 @@ public class DFSClient implements java.io.Closeable, RemotePeerFactory,
   }
 
   /**
+   * Requests the namenode to tell all datanodes to use a new bandwidth value.
+   * @param bandwidth Bandwidth in bytes per second for this datanode.
+   * @param type DataNode bandwidth type.
+   * @throws IOException If an I/O error occurred
+   *
+   * @see ClientProtocol#setDataNodeBandwidth(long, String)
+   */
+  public void setDataNodeBandwidth(long bandwidth, String type) throws IOException {
+    checkOpen();
+    try (TraceScope ignored = tracer.newScope("setDataNodeBandwidth-" + type)) {
+      namenode.setDataNodeBandwidth(bandwidth, type);
+    }
+  }
+
+  /**
    * @see ClientProtocol#finalizeUpgrade()
    */
   public void finalizeUpgrade() throws IOException {

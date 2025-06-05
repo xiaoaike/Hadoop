@@ -2088,10 +2088,21 @@ public class DistributedFileSystem extends FileSystem
    * bandwidth to be used by a datanode during balancing.
    *
    * @param bandwidth Balancer bandwidth in bytes per second for all datanodes.
-   * @throws IOException
+   * @throws IOException If an I/O error occurred
    */
   public void setBalancerBandwidth(long bandwidth) throws IOException {
     dfs.setBalancerBandwidth(bandwidth);
+  }
+
+  /**
+   * Requests the namenode to tell all datanodes to reset the bandwidth of the specified type.
+   *
+   * @param bandwidth Bandwidth in bytes per second for all datanodes.
+   * @param type DataNode bandwidth type.
+   * @throws IOException
+   */
+  public void setDataNodeBandwidth(long bandwidth, String type) throws IOException {
+    dfs.setDataNodeBandwidth(bandwidth, type);
   }
 
   /**
