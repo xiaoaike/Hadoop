@@ -542,6 +542,11 @@ public class DFSOutputStream extends FSOutputSummer
       } else {
         psize = (int) Math
             .min(blockSize - getStreamer().getBytesCurBlock(), writePacketSize);
+        if (psize < writePacketSize) {
+          final int chunkSize = bytesPerChecksum + getChecksumSize();
+          int numPackets = (psize + bytesPerChecksum - 1) / bytesPerChecksum;
+          psize = PacketHeader.PKT_MAX_HEADER_LEN + numPackets * chunkSize;
+        }
       }
       computePacketChunkSize(psize, bytesPerChecksum);
     }
