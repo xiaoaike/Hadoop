@@ -26,9 +26,9 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
-import java.util.Calendar;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
 import java.util.Date;
-import java.util.TimeZone;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.ThreadLocalRandom;
@@ -37,7 +37,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.configuration2.SubsetConfiguration;
-import org.apache.commons.lang3.time.FastDateFormat;
 import org.apache.hadoop.classification.InterfaceAudience;
 import org.apache.hadoop.classification.InterfaceStability;
 import org.apache.hadoop.conf.Configuration;
@@ -53,6 +52,9 @@ import org.apache.hadoop.metrics2.MetricsSink;
 import org.apache.hadoop.metrics2.MetricsTag;
 import org.apache.hadoop.security.SecurityUtil;
 import org.apache.hadoop.security.UserGroupInformation;
+
+import static java.time.ZoneOffset.UTC;
+import static java.time.temporal.ChronoUnit.HOURS;
 
 /**
  * <p>This class is a metrics sink that uses
@@ -161,8 +163,8 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
   private static final int DEFAULT_ROLL_OFFSET_INTERVAL_MILLIS = 30000;
   private static final String SOURCE_DEFAULT = "unknown";
   private static final String BASEPATH_DEFAULT = "/tmp";
-  private static final FastDateFormat DATE_FORMAT =
-      FastDateFormat.getInstance("yyyyMMddHHmm", TimeZone.getTimeZone("GMT"));
+  private static final DateTimeFormatter DATE_FORMAT =
+          DateTimeFormatter.ofPattern("yyyyMMddHHmm").withZone(UTC);
   private final Object lock = new Object();
   private boolean initialized = false;
   private SubsetConfiguration properties;
@@ -193,7 +195,7 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
   protected long rollOffsetIntervalMillis;
   // The time for the nextFlush
   @VisibleForTesting
-  protected Calendar nextFlush = null;
+  protected Instant nextFlush = null;
   // This flag when true causes a metrics write to schedule a flush thread to
   // run immediately, but only if a flush thread is already scheduled. (It's a
   // timing thing.  If the first write forces the flush, it will strand the
@@ -297,7 +299,7 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
       }
 
       flushTimer = new Timer("RollingFileSystemSink Flusher", true);
-      setInitialFlushTime(new Date());
+      setInitialFlushTime(Instant.now());
     }
 
     return success;
@@ -502,14 +504,14 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
    * new directory or new log file
    */
   private void rollLogDirIfNeeded() throws MetricsException {
-    // Because we're working relative to the clock, we use a Date instead
+    // Because we're working relative to the clock, we use an Instant instead
     // of Time.monotonicNow().
-    Date now = new Date();
+    Instant now = Instant.now();
 
     // We check whether currentOutStream is null instead of currentDirPath,
     // because if currentDirPath is null, then currentOutStream is null, but
     // currentOutStream can be null for other reasons.  Same for nextFlush.
-    if ((currentOutStream == null) || now.after(nextFlush.getTime())) {
+    if ((currentOutStream == null) || now.isAfter(nextFlush)) {
       // If we're not yet connected to HDFS, create the connection
       if (!initialized) {
         initialized = initFs();
@@ -534,10 +536,10 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
         // Update the time of the next flush
         updateFlushTime(now);
         // Schedule the next flush at that time
-        scheduleFlush(nextFlush.getTime());
+        scheduleFlush(nextFlush);
       }
     } else if (forceFlush) {
-      scheduleFlush(new Date());
+      scheduleFlush(Instant.now());
     }
   }
 
@@ -548,11 +550,11 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
    * @param now the current time
    * @return the current directory
    */
-  private Path findCurrentDirectory(Date now) {
-    long offset = ((now.getTime() - nextFlush.getTimeInMillis())
+  private Path findCurrentDirectory(Instant now) {
+    long offset = ((now.toEpochMilli() - nextFlush.toEpochMilli())
         / rollIntervalMillis) * rollIntervalMillis;
     String currentDir =
-        DATE_FORMAT.format(new Date(nextFlush.getTimeInMillis() + offset));
+        DATE_FORMAT.format(nextFlush.plusMillis(offset));
 
     return new Path(basePath, currentDir);
   }
@@ -563,7 +565,7 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
    *
    * @param when the time the thread should run
    */
-  private void scheduleFlush(Date when) {
+  private void scheduleFlush(Instant when) {
     // Store the current currentDirPath to close later
     final PrintStream toClose = currentOutStream;
 
@@ -578,7 +580,7 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
 
         hasFlushed = true;
       }
-    }, when);
+    }, Date.from(when));
   }
 
   /**
@@ -588,15 +590,15 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
    * @param now the current time
    */
   @VisibleForTesting
-  protected void updateFlushTime(Date now) {
+  protected void updateFlushTime(Instant now) {
     // In non-initial rounds, add an integer number of intervals to the last
     // flush until a time in the future is achieved, thus preserving the
     // original random offset.
-    int millis =
-        (int) (((now.getTime() - nextFlush.getTimeInMillis())
-        / rollIntervalMillis + 1) * rollIntervalMillis);
+    long millis =
+        ((now.toEpochMilli() - nextFlush.toEpochMilli())
+        / rollIntervalMillis + 1) * rollIntervalMillis;
 
-    nextFlush.add(Calendar.MILLISECOND, millis);
+    nextFlush = nextFlush.plusMillis(millis);
   }
 
   /**
@@ -609,13 +611,9 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
    * @param now the current time
    */
   @VisibleForTesting
-  protected void setInitialFlushTime(Date now) {
+  protected void setInitialFlushTime(Instant now) {
     // Start with the beginning of the current hour
-    nextFlush = Calendar.getInstance();
-    nextFlush.setTime(now);
-    nextFlush.set(Calendar.MILLISECOND, 0);
-    nextFlush.set(Calendar.SECOND, 0);
-    nextFlush.set(Calendar.MINUTE, 0);
+    nextFlush = now.truncatedTo(HOURS);
 
     // In the first round, calculate the first flush as the largest number of
     // intervals from the beginning of the current hour that's not in the
@@ -626,7 +624,7 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
     // 3. Multiply by the roll interval to get the number of millis between
     //    the beginning of the current hour and the beginning of the current
     //    interval.
-    int millis = (int) (((now.getTime() - nextFlush.getTimeInMillis())
+    int millis = (int) (((now.toEpochMilli() - nextFlush.toEpochMilli())
         / rollIntervalMillis) * rollIntervalMillis);
 
     // Then add some noise to help prevent all the nodes from
@@ -641,14 +639,14 @@ public class RollingFileSystemSink implements MetricsSink, Closeable {
       // would have been the previous interval if there had been one.
       //
       // It's OK if millis comes out negative.
-      while (nextFlush.getTimeInMillis() + millis > now.getTime()) {
+      while (nextFlush.toEpochMilli() + millis > now.toEpochMilli()) {
         millis -= rollIntervalMillis;
       }
     }
 
     // Adjust the next flush time by millis to get the time of our ficticious
     // previous next flush
-    nextFlush.add(Calendar.MILLISECOND, millis);
+    nextFlush = nextFlush.plusMillis(millis);
   }
 
   /**

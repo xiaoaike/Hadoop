@@ -27,10 +27,9 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.TimeZone;
+import java.time.Instant;
+import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.regex.Pattern;
 import org.apache.commons.configuration2.SubsetConfiguration;
 import org.apache.hadoop.conf.Configuration;
@@ -59,6 +58,8 @@ import org.junit.Rule;
 import org.junit.rules.TestName;
 import org.junit.Before;
 import org.junit.BeforeClass;
+
+import static java.time.ZoneOffset.UTC;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -71,8 +72,8 @@ public class RollingFileSystemSinkTestBase {
   protected static final String SINK_KEYTAB_FILE_KEY = "rfssink.keytab";
   protected static final File ROOT_TEST_DIR = GenericTestUtils.getTestDir(
       "RollingFileSystemSinkTest");
-  protected static final SimpleDateFormat DATE_FORMAT =
-      new SimpleDateFormat("yyyyMMddHH");
+  protected static final DateTimeFormatter DATE_FORMAT =
+          DateTimeFormatter.ofPattern("yyyyMMddHH'00'").withZone(UTC);
   protected static File methodDir;
 
   /**
@@ -121,7 +122,6 @@ public class RollingFileSystemSinkTestBase {
    */
   @BeforeClass
   public static void setup() {
-    DATE_FORMAT.setTimeZone(TimeZone.getTimeZone("GMT"));
     FileUtil.fullyDelete(ROOT_TEST_DIR);
   }
 
@@ -213,7 +213,7 @@ public class RollingFileSystemSinkTestBase {
    */
   protected String doWriteTest(MetricsSystem ms, String path, int count)
       throws IOException, URISyntaxException {
-    final String then = DATE_FORMAT.format(new Date()) + "00";
+    final String then = DATE_FORMAT.format(Instant.now());
 
     MyMetrics1 mm1 = new MyMetrics1().registerWith(ms);
     new MyMetrics2().registerWith(ms);
@@ -246,7 +246,7 @@ public class RollingFileSystemSinkTestBase {
    */
   protected String readLogFile(String path, String then, int count)
       throws IOException, URISyntaxException {
-    final String now = DATE_FORMAT.format(new Date()) + "00";
+    final String now = DATE_FORMAT.format(Instant.now());
     final String logFile = getLogFilename();
     FileSystem fs = FileSystem.get(new URI(path), new Configuration());
     StringBuilder metrics = new StringBuilder();
@@ -430,10 +430,10 @@ public class RollingFileSystemSinkTestBase {
    */
   protected void preCreateLogFile(String path, int numFiles)
       throws IOException, InterruptedException, URISyntaxException {
-    Calendar now = getNowNotTopOfHour();
+    Instant now = getNowNotTopOfHour();
 
     FileSystem fs = FileSystem.get(new URI(path), new Configuration());
-    Path dir = new Path(path, DATE_FORMAT.format(now.getTime()) + "00");
+    Path dir = new Path(path, DATE_FORMAT.format(now));
 
     fs.mkdirs(dir);
 
@@ -463,24 +463,23 @@ public class RollingFileSystemSinkTestBase {
   }
 
   /**
-   * Return a calendar based on the current time.  If the current time is very
+   * Return an instant based on the current time.  If the current time is very
    * near the top of the hour (less than 20 seconds), sleep until the new hour
-   * before returning a new Calendar instance.
+   * before returning a new Instant instance.
    *
-   * @return a new Calendar instance that isn't near the top of the hour
+   * @return a new Instant instance that isn't near the top of the hour
    * @throws InterruptedException if interrupted while sleeping
    */
-  public Calendar getNowNotTopOfHour() throws InterruptedException {
-    Calendar now = Calendar.getInstance(TimeZone.getTimeZone("GMT"));
+  public Instant getNowNotTopOfHour() throws InterruptedException {
 
     // If we're at the very top of the hour, sleep until the next hour
     // so that we don't get confused by the directory rolling
-    if ((now.get(Calendar.MINUTE) == 59) && (now.get(Calendar.SECOND) > 40)) {
-      Thread.sleep((61 - now.get(Calendar.SECOND)) * 1000L);
-      now.setTime(new Date());
+    ZonedDateTime now = ZonedDateTime.now(UTC);
+    if ((now.getMinute() == 59) && (now.getSecond() > 40)) {
+      Thread.sleep((61 - now.getSecond()) * 1000L);
     }
 
-    return now;
+    return Instant.now();
   }
 
   /**
