@@ -777,7 +777,9 @@ public class TestDFSStripedInputStream {
       byte[] readBuf = new byte[6 * 1024 * 1024];
       try (FSDataInputStream fsdis = dfs.open(
           new Path(testBaseDir + Path.SEPARATOR + testfileName))) {
-        while ((fsdis.read(readBuf)) > 0) {}
+        while ((fsdis.read(readBuf)) > 0) {
+          // Do nothing.
+        }
       }
       assertTrue(dfs.delete(new Path(testBaseDir + Path.SEPARATOR + testfileName), true));
     } finally {
