@@ -738,8 +738,9 @@ public class TestDFSStripedInputStream {
     assertEquals(rangesExpected, ranges);
   }
 
+  @SuppressWarnings("checkstyle:EmptyBlock")
   @Test
-  public void testStatefulReadAfterLongTimeIdle() throws Exception {
+  public void testStatefulReadRetryWhenCreateBlockReaderFails() throws Exception {
     HdfsConfiguration hdfsConf = new HdfsConfiguration();
     // Set retry count to 0 to reproduce the issue.
     hdfsConf.setInt(HdfsClientConfigKeys.StripedRead.DATANODE_MAX_RETRY_COUNT, 1);

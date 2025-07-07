@@ -280,8 +280,8 @@ public class DFSStripedInputStream extends DFSInputStream {
             continue;
           }
           //TODO: handles connection issues
-          DFSClient.LOG.warn("Failed to connect to {} for block {} after retrying {} time.", dnInfo.addr,
-              block.getBlock(), curRetryCounts, e);
+          DFSClient.LOG.warn("Failed to connect to {} for block {} after retrying {} time.",
+              dnInfo.addr, block.getBlock(), curRetryCounts, e);
           // re-fetch the block in case the block has been moved
           fetchBlockAt(block.getStartOffset());
           addToLocalDeadNodes(dnInfo.info);
