@@ -49,7 +49,7 @@ if [ "$version_to_install" == "3.25.5" ]; then
     curl -L -s -S \
       https://github.com/abseil/abseil-cpp/archive/refs/tags/20230802.1.tar.gz \
       -o /opt/abseil-cpp.tar.gz &&
-    tar xzf /opt/abseil-cpp.tar.gz --strip-components 1 -C protobuf-src/third_party/abseil-cpp &&
+    tar xzf /opt/abseil-cpp.tar.gz --strip-components 1 -C /opt/protobuf-src/third_party/abseil-cpp &&
     cd /opt/protobuf-src &&
     cmake -S . -B build -Dprotobuf_BUILD_TESTS=OFF &&
     cmake --build build --parallel $(nproc) &&
