@@ -277,12 +277,14 @@ public class DFSStripedInputStream extends DFSInputStream {
           if (curRetryCounts++ < readDNMaxRetryCounts) {
             DFSClient.LOG.info("Try to reconnect to {} for block {} for {} time.", dnInfo.addr,
                 block.getBlock(), curRetryCounts);
+            // Re-fetch the block in case the block has been moved.
+            fetchBlockAt(block.getStartOffset());
             continue;
           }
           //TODO: handles connection issues
           DFSClient.LOG.warn("Failed to connect to {} for block {} after retrying {} time.",
               dnInfo.addr, block.getBlock(), curRetryCounts, e);
-          // re-fetch the block in case the block has been moved
+          // Re-fetch the block in case the block has been moved
           fetchBlockAt(block.getStartOffset());
           addToLocalDeadNodes(dnInfo.info);
         }
