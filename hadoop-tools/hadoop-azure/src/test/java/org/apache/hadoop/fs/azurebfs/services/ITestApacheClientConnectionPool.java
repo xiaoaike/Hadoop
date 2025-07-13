@@ -22,7 +22,7 @@ import java.io.IOException;
 import java.util.Map;
 
 import org.assertj.core.api.Assertions;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.ClosedIOException;
@@ -52,6 +52,7 @@ import static org.apache.hadoop.fs.azurebfs.constants.HttpOperationType.APACHE_H
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
 import static org.apache.hadoop.test.LambdaTestUtils.verifyCause;
 import static org.apache.http.conn.ssl.SSLConnectionSocketFactory.getDefaultHostnameVerifier;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * This test class tests the exception handling in ABFS thrown by the

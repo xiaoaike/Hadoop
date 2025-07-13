@@ -18,20 +18,16 @@
 
 package org.apache.hadoop.fs.azurebfs;
 
-import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Random;
-
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FSDataOutputStream;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.store.DataBlocks;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.apache.hadoop.fs.azure.integration.AzureTestConstants.AZURE_SCALE_HUGE_FILE_UPLOAD;
 import static org.apache.hadoop.fs.azure.integration.AzureTestConstants.AZURE_SCALE_HUGE_FILE_UPLOAD_DEFAULT;
@@ -43,7 +39,6 @@ import static org.apache.hadoop.fs.azurebfs.constants.FileSystemConfigurations.D
 /**
  * Testing Huge file for AbfsOutputStream.
  */
-@RunWith(Parameterized.class)
 public class ITestAbfsHugeFiles extends AbstractAbfsScaleTest {
   private static final int ONE_MB = 1024 * 1024;
   private static final int EIGHT_MB = 8 * ONE_MB;
@@ -62,8 +57,10 @@ public class ITestAbfsHugeFiles extends AbstractAbfsScaleTest {
   // Block Factory to be used in this test.
   private String blockFactoryName;
 
-  @Parameterized.Parameters(name = "size [{0}] ; blockFactoryName "
-      + "[{1}]")
+  public ITestAbfsHugeFiles() throws Exception {
+    super();
+  }
+
   public static Collection<Object[]> sizes() {
     return Arrays.asList(new Object[][] {
         { DEFAULT_WRITE_BUFFER_SIZE, DataBlocks.DATA_BLOCKS_BUFFER_DISK },
@@ -75,13 +72,13 @@ public class ITestAbfsHugeFiles extends AbstractAbfsScaleTest {
     });
   }
 
-  public ITestAbfsHugeFiles(int size, String blockFactoryName)
+  public void initITestAbfsHugeFiles(int pSize, String pBlockFactoryName)
       throws Exception {
-    this.size = size;
-    this.blockFactoryName = blockFactoryName;
+    this.size = pSize;
+    this.blockFactoryName = pBlockFactoryName;
+    setUp();
   }
 
-  @Before
   public void setUp() throws Exception {
     Configuration configuration = getRawConfiguration();
     configuration.unset(DATA_BLOCKS_BUFFER);
@@ -92,8 +89,10 @@ public class ITestAbfsHugeFiles extends AbstractAbfsScaleTest {
   /**
    * Testing Huge files written at once on AbfsOutputStream.
    */
-  @Test
-  public void testHugeFileWrite() throws IOException {
+  @ParameterizedTest(name = "size [{0}] ; blockFactoryName [{1}]")
+  @MethodSource("sizes")
+  public void testHugeFileWrite(int pSize, String pBlockFactoryName) throws Exception {
+    initITestAbfsHugeFiles(pSize, pBlockFactoryName);
     AzureBlobFileSystem fs = getFileSystem();
     Path filePath = path(getMethodName());
     final byte[] b = new byte[size];
@@ -103,15 +102,17 @@ public class ITestAbfsHugeFiles extends AbstractAbfsScaleTest {
     }
     // Verify correct length was uploaded. Don't want to verify contents
     // here, as this would increase the test time significantly.
-    assertEquals("Mismatch in content length of file uploaded", size,
-        fs.getFileStatus(filePath).getLen());
+    assertEquals(size, fs.getFileStatus(filePath).getLen(),
+        "Mismatch in content length of file uploaded");
   }
 
   /**
    * Testing Huge files written in chunks of 8M in lots of writes.
    */
-  @Test
-  public void testLotsOfWrites() throws IOException {
+  @ParameterizedTest(name = "size [{0}] ; blockFactoryName [{1}]")
+  @MethodSource("sizes")
+  public void testLotsOfWrites(int pSize, String pBlockFactoryName) throws Exception {
+    initITestAbfsHugeFiles(pSize, pBlockFactoryName);
     assume("If the size isn't a multiple of 8M this test would not pass, so "
             + "skip",
         size % EIGHT_MB == 0);
@@ -128,7 +129,7 @@ public class ITestAbfsHugeFiles extends AbstractAbfsScaleTest {
     }
     // Verify correct length was uploaded. Don't want to verify contents
     // here, as this would increase the test time significantly.
-    assertEquals("Mismatch in content length of file uploaded", size,
-        fs.getFileStatus(filePath).getLen());
+    assertEquals(size, fs.getFileStatus(filePath).getLen(),
+        "Mismatch in content length of file uploaded");
   }
 }

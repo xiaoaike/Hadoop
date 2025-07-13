@@ -27,11 +27,9 @@ import java.util.Map;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileSystem;
 import org.assertj.core.api.Assertions;
-import org.junit.Assume;
 import org.junit.AssumptionViolatedException;
-import org.junit.Ignore;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.fs.CommonPathCapabilities;
 import org.apache.hadoop.fs.Path;
@@ -57,6 +55,11 @@ import static org.apache.hadoop.fs.azurebfs.services.RetryPolicyConstants.EXPONE
 import static org.apache.hadoop.fs.azurebfs.services.RetryPolicyConstants.STATIC_RETRY_POLICY_ABBREVIATION;
 import static org.apache.hadoop.fs.azurebfs.services.RetryReasonConstants.CONNECTION_TIMEOUT_ABBREVIATION;
 import static org.apache.hadoop.fs.azurebfs.services.RetryReasonConstants.READ_TIMEOUT_ABBREVIATION;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.mock;
+import static org.assertj.core.api.Assertions.assertThat;
 
 public class TestTracingContext extends AbstractAbfsIntegrationTest {
   private static final String[] CLIENT_CORRELATIONID_LIST = {
@@ -128,7 +131,7 @@ public class TestTracingContext extends AbstractAbfsIntegrationTest {
     }
   }
 
-  @Ignore
+  @Disabled
   @Test
   //call test methods from the respective test classes
   //can be ignored when running all tests as these get covered
@@ -137,16 +140,31 @@ public class TestTracingContext extends AbstractAbfsIntegrationTest {
 
     testClasses.put(new ITestAzureBlobFileSystemListStatus(), //liststatus
         ITestAzureBlobFileSystemListStatus.class.getMethod("testListPath"));
-    testClasses.put(new ITestAbfsReadWriteAndSeek(MIN_BUFFER_SIZE, true, JDK_HTTP_URL_CONNECTION), //open,
+    ITestAbfsReadWriteAndSeek iTestAbfsReadWriteAndSeek = new ITestAbfsReadWriteAndSeek();
+    iTestAbfsReadWriteAndSeek.initITestAbfsReadWriteAndSeek(MIN_BUFFER_SIZE,
+        true, JDK_HTTP_URL_CONNECTION);
+    testClasses.put(iTestAbfsReadWriteAndSeek, //open,
         // read, write
         ITestAbfsReadWriteAndSeek.class.getMethod("testReadAheadRequestID"));
-    testClasses.put(new ITestAbfsReadWriteAndSeek(MIN_BUFFER_SIZE, true, APACHE_HTTP_CLIENT), //open,
+
+    ITestAbfsReadWriteAndSeek iTestAbfsReadWriteAndSeek2 = new ITestAbfsReadWriteAndSeek();
+    iTestAbfsReadWriteAndSeek2.initITestAbfsReadWriteAndSeek(MIN_BUFFER_SIZE,
+        true, APACHE_HTTP_CLIENT);
+    testClasses.put(iTestAbfsReadWriteAndSeek2, //open,
         // read, write
         ITestAbfsReadWriteAndSeek.class.getMethod("testReadAheadRequestID"));
-    testClasses.put(new ITestAbfsReadWriteAndSeek(MIN_BUFFER_SIZE, false, JDK_HTTP_URL_CONNECTION), //read (bypassreadahead)
+
+    ITestAbfsReadWriteAndSeek iTestAbfsReadWriteAndSeek3 = new ITestAbfsReadWriteAndSeek();
+    iTestAbfsReadWriteAndSeek3.initITestAbfsReadWriteAndSeek(MIN_BUFFER_SIZE, false,
+        JDK_HTTP_URL_CONNECTION);
+    testClasses.put(iTestAbfsReadWriteAndSeek3, //read (bypassreadahead)
         ITestAbfsReadWriteAndSeek.class
             .getMethod("testReadAndWriteWithDifferentBufferSizesAndSeek"));
-    testClasses.put(new ITestAbfsReadWriteAndSeek(MIN_BUFFER_SIZE, false, APACHE_HTTP_CLIENT), //read (bypassreadahead)
+
+    ITestAbfsReadWriteAndSeek iTestAbfsReadWriteAndSeek4 = new ITestAbfsReadWriteAndSeek();
+    iTestAbfsReadWriteAndSeek4.initITestAbfsReadWriteAndSeek(MIN_BUFFER_SIZE, false,
+        APACHE_HTTP_CLIENT);
+    testClasses.put(iTestAbfsReadWriteAndSeek4, //read (bypassreadahead)
         ITestAbfsReadWriteAndSeek.class
             .getMethod("testReadAndWriteWithDifferentBufferSizesAndSeek"));
     testClasses.put(new ITestAzureBlobFileSystemAppend(), //append
@@ -203,9 +221,9 @@ public class TestTracingContext extends AbstractAbfsIntegrationTest {
     fs.getAbfsStore().getAbfsConfiguration().setIsNamespaceEnabledAccountForTesting(Trilean.UNKNOWN);
     fs.hasPathCapability(new Path("/"), CommonPathCapabilities.FS_ACLS);
 
-    Assume.assumeTrue(getIsNamespaceEnabled(getFileSystem()));
-    Assume.assumeTrue(getConfiguration().isCheckAccessEnabled());
-    Assume.assumeTrue(getAuthType() == AuthType.OAuth);
+    assumeTrue(getIsNamespaceEnabled(getFileSystem()));
+    assumeTrue(getConfiguration().isCheckAccessEnabled());
+    assumeTrue(getAuthType() == AuthType.OAuth);
 
     fs.setListenerOperation(FSOperationType.ACCESS);
     fs.getAbfsStore().getAbfsConfiguration().setIsNamespaceEnabledAccountForTesting(Trilean.TRUE);
@@ -223,8 +241,8 @@ public class TestTracingContext extends AbstractAbfsIntegrationTest {
         fs.getAbfsStore().getAbfsConfiguration().getClientCorrelationId(),
         fs.getFileSystemId(), FSOperationType.CREATE_FILESYSTEM, false,
         0));
-    AbfsHttpOperation abfsHttpOperation = Mockito.mock(AbfsHttpOperation.class);
-    Mockito.doNothing().when(abfsHttpOperation).setRequestProperty(Mockito.anyString(), Mockito.anyString());
+    AbfsHttpOperation abfsHttpOperation = mock(AbfsHttpOperation.class);
+    doNothing().when(abfsHttpOperation).setRequestProperty(anyString(), anyString());
     tracingContext.constructHeader(abfsHttpOperation, null, EXPONENTIAL_RETRY_POLICY_ABBREVIATION);
     String header = tracingContext.getHeader();
     String clientRequestIdUsed = header.split(":")[1];
@@ -260,8 +278,8 @@ public class TestTracingContext extends AbstractAbfsIntegrationTest {
         fs.getFileSystemId(), FSOperationType.CREATE_FILESYSTEM, false,
         0));
     tracingContext.setPrimaryRequestID();
-    AbfsHttpOperation abfsHttpOperation = Mockito.mock(AbfsHttpOperation.class);
-    Mockito.doNothing().when(abfsHttpOperation).setRequestProperty(Mockito.anyString(), Mockito.anyString());
+    AbfsHttpOperation abfsHttpOperation = mock(AbfsHttpOperation.class);
+    doNothing().when(abfsHttpOperation).setRequestProperty(anyString(), anyString());
     tracingContext.constructHeader(abfsHttpOperation, null, EXPONENTIAL_RETRY_POLICY_ABBREVIATION);
     String header = tracingContext.getHeader();
     String assertionPrimaryId = header.split(":")[3];
@@ -294,8 +312,8 @@ public class TestTracingContext extends AbstractAbfsIntegrationTest {
         fs.getFileSystemId(), FSOperationType.CREATE_FILESYSTEM, false,
         0));
     tracingContext.setPrimaryRequestID();
-    AbfsHttpOperation abfsHttpOperation = Mockito.mock(AbfsHttpOperation.class);
-    Mockito.doNothing().when(abfsHttpOperation).setRequestProperty(Mockito.anyString(), Mockito.anyString());
+    AbfsHttpOperation abfsHttpOperation = mock(AbfsHttpOperation.class);
+    doNothing().when(abfsHttpOperation).setRequestProperty(anyString(), anyString());
 
     tracingContext.constructHeader(abfsHttpOperation, null, null);
     checkHeaderForRetryPolicyAbbreviation(tracingContext.getHeader(), null, null);

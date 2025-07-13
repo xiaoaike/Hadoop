@@ -23,7 +23,7 @@ import java.net.URI;
 import java.util.List;
 
 import org.assertj.core.api.Assertions;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import org.apache.hadoop.fs.Path;
@@ -38,6 +38,7 @@ import org.apache.hadoop.fs.azurebfs.utils.TracingContext;
 import static org.apache.hadoop.fs.azurebfs.constants.FileSystemConfigurations.DEFAULT_AZURE_LIST_MAX_RESULTS;
 import static org.apache.hadoop.fs.azurebfs.constants.FileSystemConfigurations.DEFAULT_FS_AZURE_LISTING_ACTION_THREADS;
 import static org.apache.hadoop.fs.azurebfs.constants.FileSystemConfigurations.DEFAULT_FS_AZURE_PRODUCER_QUEUE_MAX_SIZE;
+import static org.assertj.core.api.Assertions.assertThat;
 
 public class TestListActionTaker extends AbstractAbfsTestWithTimeout {
 

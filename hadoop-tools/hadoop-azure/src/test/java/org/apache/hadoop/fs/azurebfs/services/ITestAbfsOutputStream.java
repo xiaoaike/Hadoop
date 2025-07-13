@@ -26,13 +26,9 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.util.Arrays;
+import java.util.concurrent.TimeUnit;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Assume;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Timeout;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FSDataOutputStream;
@@ -50,27 +46,42 @@ import org.apache.hadoop.fs.azurebfs.contracts.exceptions.AzureBlobFileSystemExc
 import org.apache.hadoop.fs.azurebfs.contracts.services.AppendRequestParameters;
 import org.apache.hadoop.fs.azurebfs.utils.TracingContext;
 import org.apache.http.HttpResponse;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static java.net.HttpURLConnection.HTTP_CONFLICT;
 import static org.apache.hadoop.fs.azurebfs.constants.AbfsHttpConstants.EXPECT_100_JDK_ERROR;
 import static org.apache.hadoop.fs.azurebfs.constants.ConfigurationKeys.FS_AZURE_ACCOUNT_IS_EXPECT_HEADER_ENABLED;
 import static org.apache.hadoop.fs.azurebfs.constants.HttpHeaderConfigurations.EXPECT;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.anyBoolean;
+import static org.mockito.Mockito.anyInt;
+import static org.mockito.Mockito.anyList;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * Test create operation.
  */
-@RunWith(Parameterized.class)
 public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
 
   private static final int TEST_EXECUTION_TIMEOUT = 2 * 60 * 1000;
   private static final String TEST_FILE_PATH = "testfile";
   private static final int TEN = 10;
 
-  @Parameterized.Parameter
   public HttpOperationType httpOperationType;
 
-  @Parameterized.Parameters(name = "{0}")
   public static Iterable<Object[]> params() {
     return Arrays.asList(new Object[][]{
         {HttpOperationType.JDK_HTTP_URL_CONNECTION},
@@ -91,8 +102,11 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
     return (AzureBlobFileSystem) FileSystem.newInstance(conf);
   }
 
-  @Test
-  public void testMaxRequestsAndQueueCapacityDefaults() throws Exception {
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void testMaxRequestsAndQueueCapacityDefaults(
+      HttpOperationType pHttpOperationType) throws Exception {
+    this.httpOperationType = pHttpOperationType;
     Configuration conf = getRawConfiguration();
     final AzureBlobFileSystem fs = getFileSystem(conf);
     try (FSDataOutputStream out = fs.create(path(TEST_FILE_PATH))) {
@@ -104,18 +118,21 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
         maxConcurrentRequests = 1;
       }
 
-    Assertions.assertThat(stream.getMaxConcurrentRequestCount()).describedAs(
+    assertThat(stream.getMaxConcurrentRequestCount()).describedAs(
         "maxConcurrentRequests should be " + maxConcurrentRequests)
         .isEqualTo(maxConcurrentRequests);
-    Assertions.assertThat(stream.getMaxRequestsThatCanBeQueued()).describedAs(
+    assertThat(stream.getMaxRequestsThatCanBeQueued()).describedAs(
         "maxRequestsToQueue should be " + getConfiguration()
             .getMaxWriteRequestsToQueue())
         .isEqualTo(getConfiguration().getMaxWriteRequestsToQueue());
     }
   }
 
-  @Test
-  public void testMaxRequestsAndQueueCapacity() throws Exception {
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void testMaxRequestsAndQueueCapacity(
+      HttpOperationType pHttpOperationType) throws Exception {
+    this.httpOperationType = pHttpOperationType;
     Configuration conf = getRawConfiguration();
     int maxConcurrentRequests = 6;
     int maxRequestsToQueue = 10;
@@ -131,9 +148,9 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
         maxConcurrentRequests = 1;
       }
 
-      Assertions.assertThat(stream.getMaxConcurrentRequestCount()).describedAs(
+      assertThat(stream.getMaxConcurrentRequestCount()).describedAs(
           "maxConcurrentRequests should be " + maxConcurrentRequests).isEqualTo(maxConcurrentRequests);
-      Assertions.assertThat(stream.getMaxRequestsThatCanBeQueued()).describedAs("maxRequestsToQueue should be " + maxRequestsToQueue)
+      assertThat(stream.getMaxRequestsThatCanBeQueued()).describedAs("maxRequestsToQueue should be " + maxRequestsToQueue)
           .isEqualTo(maxRequestsToQueue);
     }
   }
@@ -142,9 +159,13 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
    * Verify the passing of AzureBlobFileSystem reference to AbfsOutputStream
    * to make sure that the FS instance is not eligible for GC while writing.
    */
-  @Test(timeout = TEST_EXECUTION_TIMEOUT)
-  public void testAzureBlobFileSystemBackReferenceInOutputStream()
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  @Timeout(value = TEST_EXECUTION_TIMEOUT, unit = TimeUnit.MILLISECONDS)
+  public void testAzureBlobFileSystemBackReferenceInOutputStream(
+      HttpOperationType pHttpOperationType)
       throws Exception {
+    this.httpOperationType = pHttpOperationType;
     byte[] testBytes = new byte[5 * 1024];
     // Creating an output stream using a FS in a separate method to make the
     // FS instance used eligible for GC. Since when a method is popped from
@@ -158,13 +179,13 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
         out.write(testBytes);
         out.flush();
         System.gc();
-        Assertions.assertThat(
+        assertThat(
             out.getExecutorService().isShutdown() || out.getExecutorService()
                 .isTerminated())
             .describedAs("Executor Service should not be closed before "
                 + "OutputStream while writing")
             .isFalse();
-        Assertions.assertThat(out.getFsBackRef().isNull())
+        assertThat(out.getFsBackRef().isNull())
             .describedAs("BackReference in output stream should not be null")
             .isFalse();
       }
@@ -175,9 +196,12 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
    * Verify AbfsOutputStream close() behaviour of throwing a PathIOE when the
    * FS instance is closed before the stream.
    */
-  @Test
-  public void testAbfsOutputStreamClosingFsBeforeStream()
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void testAbfsOutputStreamClosingFsBeforeStream(
+      HttpOperationType pHttpOperationType)
       throws Exception {
+    this.httpOperationType = pHttpOperationType;
     AzureBlobFileSystem fs = new AzureBlobFileSystem();
     fs.initialize(new URI(getTestUrl()), new Configuration());
     Path pathFs = path(getMethodName());
@@ -192,54 +216,57 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
     }
   }
 
-  @Test
-  public void testExpect100ContinueFailureInAppend() throws Exception {
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void testExpect100ContinueFailureInAppend(
+      HttpOperationType pHttpOperationType) throws Exception {
     if (!getIsNamespaceEnabled(getFileSystem())) {
-      Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+      assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
     }
+    this.httpOperationType = pHttpOperationType;
     Configuration configuration = new Configuration(getRawConfiguration());
     configuration.set(FS_AZURE_ACCOUNT_IS_EXPECT_HEADER_ENABLED, "true");
     AzureBlobFileSystem fs = getFileSystem(configuration);
     Path path = new Path("/testFile");
-    AbfsOutputStream os = Mockito.spy(
+    AbfsOutputStream os = spy(
         (AbfsOutputStream) fs.create(path).getWrappedStream());
-    AzureIngressHandler ingressHandler = Mockito.spy(
+    AzureIngressHandler ingressHandler = spy(
         os.getIngressHandler());
-    Mockito.doReturn(ingressHandler).when(os).getIngressHandler();
+    doReturn(ingressHandler).when(os).getIngressHandler();
 
-    AbfsClient spiedClient = Mockito.spy(ingressHandler.getClient());
-    Mockito.doReturn(spiedClient).when(ingressHandler).getClient();
+    AbfsClient spiedClient = spy(ingressHandler.getClient());
+    doReturn(spiedClient).when(ingressHandler).getClient();
     AbfsHttpOperation[] httpOpForAppendTest = new AbfsHttpOperation[2];
     mockSetupForAppend(httpOpForAppendTest, spiedClient);
-    Mockito.doReturn(spiedClient).when(os).getClient();
+    doReturn(spiedClient).when(os).getClient();
     fs.delete(path, true);
     os.write(1);
     if (spiedClient instanceof AbfsDfsClient) {
       intercept(FileNotFoundException.class, os::close);
     } else {
       IOException ex = intercept(IOException.class, os::close);
-      Assertions.assertThat(ex.getCause().getCause()).isInstanceOf(
+      assertThat(ex.getCause().getCause()).isInstanceOf(
           AbfsRestOperationException.class);
     }
-    Assertions.assertThat(httpOpForAppendTest[0].getConnectionDisconnectedOnError())
+    assertThat(httpOpForAppendTest[0].getConnectionDisconnectedOnError())
         .describedAs("First try from AbfsClient will have expect-100 "
             + "header and should fail with expect-100 error.").isTrue();
     if (httpOpForAppendTest[0] instanceof AbfsJdkHttpOperation) {
-      Mockito.verify((AbfsJdkHttpOperation) httpOpForAppendTest[0],
-              Mockito.times(0))
-          .processConnHeadersAndInputStreams(Mockito.any(byte[].class),
-              Mockito.anyInt(), Mockito.anyInt());
+      verify((AbfsJdkHttpOperation) httpOpForAppendTest[0],
+              times(0))
+          .processConnHeadersAndInputStreams(any(byte[].class),
+              anyInt(), anyInt());
     }
 
-    Assertions.assertThat(httpOpForAppendTest[1].getConnectionDisconnectedOnError())
+    assertThat(httpOpForAppendTest[1].getConnectionDisconnectedOnError())
         .describedAs("The retried operation from AbfsClient should not "
             + "fail with expect-100 error. The retried operation does not have"
             + "expect-100 header.").isFalse();
     if (httpOpForAppendTest[1] instanceof AbfsJdkHttpOperation) {
-      Mockito.verify((AbfsJdkHttpOperation) httpOpForAppendTest[1],
-              Mockito.times(1))
-          .processConnHeadersAndInputStreams(Mockito.any(byte[].class),
-              Mockito.anyInt(), Mockito.anyInt());
+      verify((AbfsJdkHttpOperation) httpOpForAppendTest[1],
+              times(1))
+          .processConnHeadersAndInputStreams(any(byte[].class),
+              anyInt(), anyInt());
     }
   }
 
@@ -247,8 +274,8 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
       final AbfsClient spiedClient) {
     int[] index = new int[1];
     index[0] = 0;
-    Mockito.doAnswer(abfsRestOpAppendGetInvocation -> {
-          AbfsRestOperation op = Mockito.spy(
+    doAnswer(abfsRestOpAppendGetInvocation -> {
+          AbfsRestOperation op = spy(
               (AbfsRestOperation) abfsRestOpAppendGetInvocation.callRealMethod());
           boolean[] isExpectCall = new boolean[1];
           for (AbfsHttpHeader header : op.getRequestHeaders()) {
@@ -256,12 +283,12 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
               isExpectCall[0] = true;
             }
           }
-          Mockito.doAnswer(createHttpOpInvocation -> {
-            httpOpForAppendTest[index[0]] = Mockito.spy(
+          doAnswer(createHttpOpInvocation -> {
+            httpOpForAppendTest[index[0]] = spy(
                 (AbfsHttpOperation) createHttpOpInvocation.callRealMethod());
             if (isExpectCall[0]) {
               if (httpOpForAppendTest[index[0]] instanceof AbfsJdkHttpOperation) {
-                Mockito.doAnswer(invocation -> {
+                doAnswer(invocation -> {
                       OutputStream os = (OutputStream) invocation.callRealMethod();
                       os.write(1);
                       os.close();
@@ -270,7 +297,7 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
                     .when((AbfsJdkHttpOperation) httpOpForAppendTest[index[0]])
                     .getConnOutputStream();
               } else {
-                Mockito.doAnswer(invocation -> {
+                doAnswer(invocation -> {
                       throw new AbfsApacheHttpExpect100Exception(
                           (HttpResponse) invocation.callRealMethod());
                     })
@@ -283,10 +310,10 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
           return op;
         })
         .when(spiedClient)
-        .getAbfsRestOperation(Mockito.any(AbfsRestOperationType.class),
-            Mockito.anyString(), Mockito.any(
-                URL.class), Mockito.anyList(), Mockito.any(byte[].class),
-            Mockito.anyInt(), Mockito.anyInt(), Mockito.nullable(String.class));
+        .getAbfsRestOperation(any(AbfsRestOperationType.class),
+            anyString(), any(
+                URL.class), anyList(), any(byte[].class),
+            anyInt(), anyInt(), nullable(String.class));
   }
 
   /**
@@ -306,38 +333,41 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
   /**
    * Verify that if getBlockList throws exception append should fail.
    */
-  @Test
-  public void testValidateGetBlockList() throws Exception {
-    AzureBlobFileSystem fs = Mockito.spy(getFileSystem());
-    Assume.assumeTrue(!getIsNamespaceEnabled(fs));
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void testValidateGetBlockList(
+      HttpOperationType pHttpOperationType) throws Exception {
+    this.httpOperationType = pHttpOperationType;
+    AzureBlobFileSystem fs = spy(getFileSystem());
+    assumeTrue(!getIsNamespaceEnabled(fs));
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
     assumeBlobServiceType();
 
     // Mock the clientHandler to return the blobClient when getBlobClient is called
-    AbfsClientHandler clientHandler = Mockito.spy(store.getClientHandler());
-    AbfsBlobClient blobClient = Mockito.spy(clientHandler.getBlobClient());
+    AbfsClientHandler clientHandler = spy(store.getClientHandler());
+    AbfsBlobClient blobClient = spy(clientHandler.getBlobClient());
 
-    Mockito.doReturn(clientHandler).when(store).getClientHandler();
-    Mockito.doReturn(blobClient).when(clientHandler).getBlobClient();
-    Mockito.doReturn(blobClient).when(clientHandler).getIngressClient();
+    doReturn(clientHandler).when(store).getClientHandler();
+    doReturn(blobClient).when(clientHandler).getBlobClient();
+    doReturn(blobClient).when(clientHandler).getIngressClient();
 
-    Mockito.doReturn(store).when(fs).getAbfsStore();
+    doReturn(store).when(fs).getAbfsStore();
     Path testFilePath = new Path("/testFile");
-    AbfsOutputStream os = Mockito.spy((AbfsOutputStream) fs.create(testFilePath).getWrappedStream());
+    AbfsOutputStream os = spy((AbfsOutputStream) fs.create(testFilePath).getWrappedStream());
 
-    Mockito.doReturn(clientHandler).when(os).getClientHandler();
-    Mockito.doReturn(blobClient).when(clientHandler).getBlobClient();
+    doReturn(clientHandler).when(os).getClientHandler();
+    doReturn(blobClient).when(clientHandler).getBlobClient();
 
     AbfsRestOperationException exception = getMockAbfsRestOperationException(HTTP_CONFLICT);
     // Throw exception when getBlockList is called
-    Mockito.doThrow(exception).when(blobClient).getBlockList(Mockito.anyString(), Mockito.any(TracingContext.class));
+    doThrow(exception).when(blobClient).getBlockList(anyString(), any(TracingContext.class));
 
     // Create a non-empty file
     os.write(TEN);
     os.hsync();
     os.close();
 
-    Mockito.doCallRealMethod().when(store).openFileForWrite(Mockito.any(Path.class), Mockito.any(), Mockito.anyBoolean(), Mockito.any(TracingContext.class));
+    doCallRealMethod().when(store).openFileForWrite(any(Path.class), any(), anyBoolean(), any(TracingContext.class));
     intercept(AzureBlobFileSystemException.class, () -> store
         .openFileForWrite(testFilePath, null, false, getTestTracingContext(fs, true)));
   }
@@ -345,40 +375,43 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
   /**
    * Verify that for flush without append no network calls are made for blob endpoint.
    **/
-  @Test
-  public void testNoNetworkCallsForFlush() throws Exception {
-    AzureBlobFileSystem fs = Mockito.spy(getFileSystem());
-    Assume.assumeTrue(!getIsNamespaceEnabled(fs));
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void testNoNetworkCallsForFlush(
+      HttpOperationType pHttpOperationType) throws Exception {
+    this.httpOperationType = pHttpOperationType;
+    AzureBlobFileSystem fs = spy(getFileSystem());
+    assumeTrue(!getIsNamespaceEnabled(fs));
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
     assumeBlobServiceType();
 
     // Mock the clientHandler to return the blobClient when getBlobClient is called
-    AbfsClientHandler clientHandler = Mockito.spy(store.getClientHandler());
-    AbfsBlobClient blobClient = Mockito.spy(clientHandler.getBlobClient());
+    AbfsClientHandler clientHandler = spy(store.getClientHandler());
+    AbfsBlobClient blobClient = spy(clientHandler.getBlobClient());
 
-    Mockito.doReturn(clientHandler).when(store).getClientHandler();
-    Mockito.doReturn(blobClient).when(clientHandler).getBlobClient();
-    Mockito.doReturn(blobClient).when(clientHandler).getIngressClient();
+    doReturn(clientHandler).when(store).getClientHandler();
+    doReturn(blobClient).when(clientHandler).getBlobClient();
+    doReturn(blobClient).when(clientHandler).getIngressClient();
 
-    Mockito.doReturn(store).when(fs).getAbfsStore();
+    doReturn(store).when(fs).getAbfsStore();
     Path testFilePath = new Path("/testFile");
-    AbfsOutputStream os = Mockito.spy((AbfsOutputStream) fs.create(testFilePath).getWrappedStream());
-    AzureIngressHandler ingressHandler = Mockito.spy(os.getIngressHandler());
-    Mockito.doReturn(ingressHandler).when(os).getIngressHandler();
-    Mockito.doReturn(blobClient).when(ingressHandler).getClient();
+    AbfsOutputStream os = spy((AbfsOutputStream) fs.create(testFilePath).getWrappedStream());
+    AzureIngressHandler ingressHandler = spy(os.getIngressHandler());
+    doReturn(ingressHandler).when(os).getIngressHandler();
+    doReturn(blobClient).when(ingressHandler).getClient();
 
-    Mockito.doReturn(clientHandler).when(os).getClientHandler();
-    Mockito.doReturn(blobClient).when(clientHandler).getBlobClient();
+    doReturn(clientHandler).when(os).getClientHandler();
+    doReturn(blobClient).when(clientHandler).getBlobClient();
 
     os.hsync();
 
-    Mockito.verify(blobClient, Mockito.times(0))
-        .append(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(),
-            Mockito.any(TracingContext.class));
-    Mockito.verify(blobClient, Mockito.times(0)).
-        flush(Mockito.any(byte[].class), Mockito.anyString(), Mockito.anyBoolean(),
-            Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.any(),
-            Mockito.any(TracingContext.class));
+    verify(blobClient, times(0))
+        .append(any(), any(), any(), any(), any(),
+            any(TracingContext.class));
+    verify(blobClient, times(0)).
+        flush(any(byte[].class), anyString(), anyBoolean(),
+            anyString(), anyString(), anyString(), any(),
+            any(TracingContext.class));
   }
 
   private AbfsRestOperationException getMockAbfsRestOperationException(int status) {
@@ -388,42 +421,45 @@ public class ITestAbfsOutputStream extends AbstractAbfsIntegrationTest {
   /**
    * Verify that for flush without append no network calls are made for blob endpoint.
    **/
-  @Test
-  public void testNoNetworkCallsForSecondFlush() throws Exception {
-    AzureBlobFileSystem fs = Mockito.spy(getFileSystem());
-    Assume.assumeTrue(!getIsNamespaceEnabled(fs));
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void testNoNetworkCallsForSecondFlush(
+    HttpOperationType pHttpOperationType) throws Exception {
+    this.httpOperationType = pHttpOperationType;
+    AzureBlobFileSystem fs = spy(getFileSystem());
+    assumeTrue(!getIsNamespaceEnabled(fs));
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
     assumeBlobServiceType();
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
 
     // Step 2: Mock the clientHandler to return the blobClient when getBlobClient is called
-    AbfsClientHandler clientHandler = Mockito.spy(store.getClientHandler());
-    AbfsBlobClient blobClient = Mockito.spy(clientHandler.getBlobClient());
+    AbfsClientHandler clientHandler = spy(store.getClientHandler());
+    AbfsBlobClient blobClient = spy(clientHandler.getBlobClient());
 
-    Mockito.doReturn(clientHandler).when(store).getClientHandler();
-    Mockito.doReturn(blobClient).when(clientHandler).getBlobClient();
-    Mockito.doReturn(blobClient).when(clientHandler).getIngressClient();
+    doReturn(clientHandler).when(store).getClientHandler();
+    doReturn(blobClient).when(clientHandler).getBlobClient();
+    doReturn(blobClient).when(clientHandler).getIngressClient();
 
-    Mockito.doReturn(store).when(fs).getAbfsStore();
+    doReturn(store).when(fs).getAbfsStore();
     Path testFilePath = new Path("/testFile");
-    AbfsOutputStream os = Mockito.spy((AbfsOutputStream) fs.create(testFilePath).getWrappedStream());
-    AzureIngressHandler ingressHandler = Mockito.spy(os.getIngressHandler());
-    Mockito.doReturn(ingressHandler).when(os).getIngressHandler();
-    Mockito.doReturn(blobClient).when(ingressHandler).getClient();
+    AbfsOutputStream os = spy((AbfsOutputStream) fs.create(testFilePath).getWrappedStream());
+    AzureIngressHandler ingressHandler = spy(os.getIngressHandler());
+    doReturn(ingressHandler).when(os).getIngressHandler();
+    doReturn(blobClient).when(ingressHandler).getClient();
 
-    Mockito.doReturn(clientHandler).when(os).getClientHandler();
-    Mockito.doReturn(blobClient).when(clientHandler).getBlobClient();
+    doReturn(clientHandler).when(os).getClientHandler();
+    doReturn(blobClient).when(clientHandler).getBlobClient();
 
     os.write(10);
     os.hsync();
     os.close();
 
-    Mockito.verify(blobClient, Mockito.times(1))
-        .append(Mockito.anyString(), Mockito.any(byte[].class), Mockito.any(
-                AppendRequestParameters.class), Mockito.any(), Mockito.any(),
-            Mockito.any(TracingContext.class));
-    Mockito.verify(blobClient, Mockito.times(1)).
-        flush(Mockito.any(byte[].class), Mockito.anyString(), Mockito.anyBoolean(), Mockito.any(), Mockito.any(), Mockito.anyString(), Mockito.any(),
-            Mockito.any(TracingContext.class));
+    verify(blobClient, times(1))
+        .append(anyString(), any(byte[].class), any(
+                AppendRequestParameters.class), any(), any(),
+            any(TracingContext.class));
+    verify(blobClient, times(1)).
+        flush(any(byte[].class), anyString(), anyBoolean(), any(), any(), anyString(), any(),
+            any(TracingContext.class));
   }
 }

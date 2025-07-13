@@ -32,9 +32,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 import org.mockito.stubbing.Stubber;
 
 import org.apache.hadoop.conf.Configuration;
@@ -81,11 +79,18 @@ import static org.apache.hadoop.fs.contract.ContractTestUtils.assertPathExists;
 import static org.apache.hadoop.fs.contract.ContractTestUtils.rename;
 
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.anyList;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -148,21 +153,21 @@ public class ITestAzureBlobFileSystemListStatus extends
    */
   @Test
   public void testListPathTracingContext() throws Exception {
-    final AzureBlobFileSystem spiedFs = Mockito.spy(getFileSystem());
-    final AzureBlobFileSystemStore spiedStore = Mockito.spy(spiedFs.getAbfsStore());
-    final AbfsClient spiedClient = Mockito.spy(spiedFs.getAbfsClient());
-    final TracingContext spiedTracingContext = Mockito.spy(
+    final AzureBlobFileSystem spiedFs = spy(getFileSystem());
+    final AzureBlobFileSystemStore spiedStore = spy(spiedFs.getAbfsStore());
+    final AbfsClient spiedClient = spy(spiedFs.getAbfsClient());
+    final TracingContext spiedTracingContext = spy(
         new TracingContext(
             spiedFs.getClientCorrelationId(), spiedFs.getFileSystemId(),
             FSOperationType.LISTSTATUS, true, TracingHeaderFormat.ALL_ID_FORMAT, null));
 
-    Mockito.doReturn(spiedStore).when(spiedFs).getAbfsStore();
-    Mockito.doReturn(spiedClient).when(spiedStore).getClient();
+    doReturn(spiedStore).when(spiedFs).getAbfsStore();
+    doReturn(spiedClient).when(spiedStore).getClient();
     spiedFs.setWorkingDirectory(new Path("/"));
 
     AbfsClientTestUtil.setMockAbfsRestOperationForListOperation(spiedClient,
         (httpOperation) -> {
-          Stubber stubber = Mockito.doThrow(
+          Stubber stubber = doThrow(
               new SocketTimeoutException(CONNECTION_TIMEOUT_JDK_MESSAGE));
           stubber.doNothing().when(httpOperation).processResponse(
               nullable(byte[].class), nullable(int.class), nullable(int.class));
@@ -175,46 +180,46 @@ public class ITestAzureBlobFileSystemListStatus extends
     spiedStore.listStatus(new Path("/"), "", fileStatuses, true, null, spiedTracingContext);
 
     // Assert that there were retries due to SocketTimeoutException
-    Mockito.verify(spiedClient, Mockito.times(1))
+    verify(spiedClient, times(1))
         .getRetryPolicy(CONNECTION_TIMEOUT_ABBREVIATION);
 
     // Assert that there were 2 paginated ListPath calls were made 1 and 2.
     // 1. Without continuation token
-    Mockito.verify(spiedClient, times(1)).listPath(
+    verify(spiedClient, times(1)).listPath(
         "/", false,
         spiedFs.getAbfsStore().getAbfsConfiguration().getListMaxResults(),
         null, spiedTracingContext, spiedFs.getAbfsStore().getUri());
     // 2. With continuation token
-    Mockito.verify(spiedClient, times(1)).listPath(
+    verify(spiedClient, times(1)).listPath(
         "/", false,
         spiedFs.getAbfsStore().getAbfsConfiguration().getListMaxResults(),
         TEST_CONTINUATION_TOKEN, spiedTracingContext, spiedFs.getAbfsStore().getUri());
 
     // Assert that none of the API calls used the same tracing header.
-    Mockito.verify(spiedTracingContext, times(0)).constructHeader(any(), any(), any());
+    verify(spiedTracingContext, times(0)).constructHeader(any(), any(), any());
   }
 
   @Test
   public void testListPathParsingFailure() throws Exception {
     assumeBlobServiceType();
-    AzureBlobFileSystem spiedFs = Mockito.spy(getFileSystem());
-    AzureBlobFileSystemStore spiedStore = Mockito.spy(spiedFs.getAbfsStore());
-    AbfsBlobClient spiedClient = Mockito.spy(spiedStore.getClientHandler()
+    AzureBlobFileSystem spiedFs = spy(getFileSystem());
+    AzureBlobFileSystemStore spiedStore = spy(spiedFs.getAbfsStore());
+    AbfsBlobClient spiedClient = spy(spiedStore.getClientHandler()
         .getBlobClient());
-    Mockito.doReturn(spiedStore).when(spiedFs).getAbfsStore();
-    Mockito.doReturn(spiedClient).when(spiedStore).getClient();
+    doReturn(spiedStore).when(spiedFs).getAbfsStore();
+    doReturn(spiedClient).when(spiedStore).getClient();
 
-    Mockito.doThrow(new SocketException(CONNECTION_RESET_MESSAGE)).when(spiedClient).filterRenamePendingFiles(any(), any());
+    doThrow(new SocketException(CONNECTION_RESET_MESSAGE)).when(spiedClient).filterRenamePendingFiles(any(), any());
     List<FileStatus> fileStatuses = new ArrayList<>();
     AbfsDriverException ex = intercept(AbfsDriverException.class,
       () -> {
         spiedStore.listStatus(new Path("/"), "", fileStatuses,
             true, null, getTestTracingContext(spiedFs, true));
       });
-    Assertions.assertThat(ex.getStatusCode())
+    assertThat(ex.getStatusCode())
         .describedAs("Expecting Network Error status code")
         .isEqualTo(-1);
-    Assertions.assertThat(ex.getErrorMessage())
+    assertThat(ex.getErrorMessage())
         .describedAs("Expecting COPY_ABORTED error code")
         .contains(ERR_BLOB_LIST_PARSING);
   }
@@ -229,7 +234,7 @@ public class ITestAzureBlobFileSystemListStatus extends
     Path path = path("/testFile");
     try(FSDataOutputStream ignored = fs.create(path)) {
       FileStatus[] testFiles = fs.listStatus(path);
-      assertEquals("length of test files", 1, testFiles.length);
+      assertEquals(1, testFiles.length, "length of test files");
       FileStatus status = testFiles[0];
       assertIsFileReference(status);
     }
@@ -247,18 +252,21 @@ public class ITestAzureBlobFileSystemListStatus extends
     ContractTestUtils.touch(fs, testFile0Path);
 
     FileStatus[] testFiles = fs.listStatus(testFile0Path);
-    assertEquals("Wrong listing size of file " + testFile0Path,
-        1, testFiles.length);
+    assertEquals(1, testFiles.length,
+        "Wrong listing size of file " + testFile0Path);
     FileStatus file0 = testFiles[0];
-    assertEquals("Wrong path for " + file0, new Path(getTestUrl(),
-        testFolder + "/testFolder2/testFolder3/testFile"), file0.getPath());
+    assertEquals(new Path(getTestUrl(),
+        testFolder + "/testFolder2/testFolder3/testFile"), file0.getPath(),
+        "Wrong path for " + file0);
     assertIsFileReference(file0);
   }
 
-  @Test(expected = FileNotFoundException.class)
+  @Test
   public void testListNonExistentDir() throws Exception {
-    final AzureBlobFileSystem fs = getFileSystem();
-    fs.listStatus(new Path("/testFile/"));
+    assertThrows(FileNotFoundException.class, () -> {
+      final AzureBlobFileSystem fs = getFileSystem();
+      fs.listStatus(new Path("/testFile/"));
+    });
   }
 
   @Test
@@ -296,23 +304,23 @@ public class ITestAzureBlobFileSystemListStatus extends
         () -> fs.listFiles(childF, false).next());
 
     // do some final checks on the status (failing due to version checks)
-    assertEquals("Path mismatch of " + locatedChildStatus,
-        childF, locatedChildStatus.getPath());
-    assertEquals("locatedstatus.equals(status)",
-        locatedChildStatus, childStatus);
-    assertEquals("status.equals(locatedstatus)",
-        childStatus, locatedChildStatus);
+    assertEquals(childF, locatedChildStatus.getPath(),
+        "Path mismatch of " + locatedChildStatus);
+    assertEquals(locatedChildStatus, childStatus,
+        "locatedstatus.equals(status)");
+    assertEquals(childStatus, locatedChildStatus,
+        "status.equals(locatedstatus)");
   }
 
   private void assertIsDirectoryReference(FileStatus status) {
-    assertTrue("Not a directory: " + status, status.isDirectory());
-    assertFalse("Not a directory: " + status, status.isFile());
+    assertTrue(status.isDirectory(), "Not a directory: " + status);
+    assertFalse(status.isFile(), "Not a directory: " + status);
     assertEquals(0, status.getLen());
   }
 
   private void assertIsFileReference(FileStatus status) {
-    assertFalse("Not a file: " + status, status.isDirectory());
-    assertTrue("Not a file: " + status, status.isFile());
+    assertFalse(status.isDirectory(), "Not a file: " + status);
+    assertTrue(status.isFile(), "Not a file: " + status);
   }
 
   @Test
@@ -331,8 +339,8 @@ public class ITestAzureBlobFileSystemListStatus extends
     catch(IllegalArgumentException e) {
       exceptionThrown = true;
     }
-    assertTrue("Attempt to create file that ended with a dot should"
-        + " throw IllegalArgumentException", exceptionThrown);
+    assertTrue(exceptionThrown, "Attempt to create file that ended with a dot should"
+        + " throw IllegalArgumentException");
   }
 
   @Test
@@ -353,8 +361,8 @@ public class ITestAzureBlobFileSystemListStatus extends
     catch(IllegalArgumentException e) {
       exceptionThrown = true;
     }
-    assertTrue("Attempt to create file that ended with a dot should"
-        + " throw IllegalArgumentException", exceptionThrown);
+    assertTrue(exceptionThrown, "Attempt to create file that ended with a dot should"
+        + " throw IllegalArgumentException");
   }
 
   @Test
@@ -372,8 +380,8 @@ public class ITestAzureBlobFileSystemListStatus extends
     catch(IllegalArgumentException e) {
       exceptionThrown = true;
     }
-    assertTrue("Attempt to create file that ended with a dot should"
-        + " throw IllegalArgumentException", exceptionThrown);
+    assertTrue(exceptionThrown, "Attempt to create file that ended with a dot should"
+        + " throw IllegalArgumentException");
   }
 
   @Test
@@ -419,12 +427,12 @@ public class ITestAzureBlobFileSystemListStatus extends
       boolean isfirstEmpty, String secondCT, boolean isSecondEmpty,
       int expectedInvocations, int expectedSize) throws IOException {
     assumeBlobServiceType();
-    AzureBlobFileSystem spiedFs = Mockito.spy(getFileSystem());
-    AzureBlobFileSystemStore spiedStore = Mockito.spy(spiedFs.getAbfsStore());
+    AzureBlobFileSystem spiedFs =spy(getFileSystem());
+    AzureBlobFileSystemStore spiedStore =spy(spiedFs.getAbfsStore());
     spiedStore.getAbfsConfiguration().setListMaxResults(1);
-    AbfsBlobClient spiedClient = Mockito.spy(spiedStore.getClientHandler().getBlobClient());
-    Mockito.doReturn(spiedStore).when(spiedFs).getAbfsStore();
-    Mockito.doReturn(spiedClient).when(spiedStore).getClient();
+    AbfsBlobClient spiedClient =spy(spiedStore.getClientHandler().getBlobClient());
+   doReturn(spiedStore).when(spiedFs).getAbfsStore();
+   doReturn(spiedClient).when(spiedStore).getClient();
     spiedFs.mkdirs(new Path("/testPath"));
     VersionedFileStatus status1 = new VersionedFileStatus(
         "owner", "group", null, false, 0, false, 0, 0, 0,
@@ -441,22 +449,22 @@ public class ITestAzureBlobFileSystemListStatus extends
     ListResponseData listResponseData1 = new ListResponseData();
     listResponseData1.setContinuationToken(firstCT);
     listResponseData1.setFileStatusList(isfirstEmpty ? new ArrayList<>() : mockedList1);
-    listResponseData1.setOp(Mockito.mock(AbfsRestOperation.class));
+    listResponseData1.setOp(mock(AbfsRestOperation.class));
 
     ListResponseData listResponseData2 = new ListResponseData();
     listResponseData2.setContinuationToken(secondCT);
     listResponseData2.setFileStatusList(isSecondEmpty ? new ArrayList<>() : mockedList2);
-    listResponseData2.setOp(Mockito.mock(AbfsRestOperation.class));
+    listResponseData2.setOp(mock(AbfsRestOperation.class));
 
     ListResponseData listResponseData3 = new ListResponseData();
     listResponseData3.setContinuationToken(EMPTY_STRING);
     listResponseData3.setFileStatusList(new ArrayList<>());
-    listResponseData3.setOp(Mockito.mock(AbfsRestOperation.class));
+    listResponseData3.setOp(mock(AbfsRestOperation.class));
 
     final int[] itr = new int[1];
     final String[] continuationTokenUsed = new String[3];
 
-    Mockito.doAnswer(invocationOnMock -> {
+   doAnswer(invocationOnMock -> {
       if (itr[0] == 0) {
         itr[0]++;
         continuationTokenUsed[0] = invocationOnMock.getArgument(3);
@@ -473,33 +481,33 @@ public class ITestAzureBlobFileSystemListStatus extends
 
     FileStatus[] list = spiedFs.listStatus(new Path("/testPath"));
 
-    Mockito.verify(spiedClient, times(expectedInvocations))
+   verify(spiedClient, times(expectedInvocations))
         .listPath(eq("/testPath"), eq(false), eq(1),
         any(), any(TracingContext.class), any());
-    Mockito.verify(spiedClient, times(1))
+   verify(spiedClient, times(1))
         .postListProcessing(eq("/testPath"), any(), any(), any());
-    Assertions.assertThat(list).hasSize(expectedSize);
+    assertThat(list).hasSize(expectedSize);
 
     if (expectedSize == 0) {
-      Mockito.verify(spiedClient, times(1))
+     verify(spiedClient, times(1))
           .getPathStatus(eq("/testPath"), any(), eq(null), eq(false));
     } else {
-      Mockito.verify(spiedClient, times(0))
+     verify(spiedClient, times(0))
           .getPathStatus(eq("/testPath"), any(), eq(null), eq(false));
     }
 
-    Assertions.assertThat(continuationTokenUsed[0])
+    assertThat(continuationTokenUsed[0])
         .describedAs("First continuation token used is not as expected")
         .isNull();
 
     if (expectedInvocations > 1) {
-      Assertions.assertThat(continuationTokenUsed[1])
+      assertThat(continuationTokenUsed[1])
           .describedAs("Second continuation token used is not as expected")
           .isEqualTo(firstCT);
     }
 
     if (expectedInvocations > 2) {
-      Assertions.assertThat(continuationTokenUsed[2])
+      assertThat(continuationTokenUsed[2])
           .describedAs("Third continuation token used is not as expected")
           .isEqualTo(secondCT);
     }
@@ -523,7 +531,7 @@ public class ITestAzureBlobFileSystemListStatus extends
 
     // Assert that implicit directory is returned
     FileStatus[] fileStatuses = fs.listStatus(root);
-    Assertions.assertThat(fileStatuses.length)
+    assertThat(fileStatuses.length)
         .describedAs("List size is not expected").isEqualTo(1);
     assertImplicitDirectoryFileStatus(fileStatuses[0], fs.makeQualified(dir));
 
@@ -532,7 +540,7 @@ public class ITestAzureBlobFileSystemListStatus extends
 
     // Assert that only one entry of explicit directory is returned
     fileStatuses = fs.listStatus(root);
-    Assertions.assertThat(fileStatuses.length)
+    assertThat(fileStatuses.length)
         .describedAs("List size is not expected").isEqualTo(1);
     assertExplicitDirectoryFileStatus(fileStatuses[0], fs.makeQualified(dir));
 
@@ -542,7 +550,7 @@ public class ITestAzureBlobFileSystemListStatus extends
 
     // Assert that two entries are returned in alphabetic order.
     fileStatuses = fs.listStatus(root);
-    Assertions.assertThat(fileStatuses.length)
+    assertThat(fileStatuses.length)
         .describedAs("List size is not expected").isEqualTo(2);
     assertExplicitDirectoryFileStatus(fileStatuses[0], fs.makeQualified(dir));
     assertFilePathFileStatus(fileStatuses[1], fs.makeQualified(file1));
@@ -553,7 +561,7 @@ public class ITestAzureBlobFileSystemListStatus extends
 
     // Assert that three entries are returned in alphabetic order.
     fileStatuses = fs.listStatus(root);
-    Assertions.assertThat(fileStatuses.length)
+    assertThat(fileStatuses.length)
         .describedAs("List size is not expected").isEqualTo(3);
     assertExplicitDirectoryFileStatus(fileStatuses[0], fs.makeQualified(dir));
     assertFilePathFileStatus(fileStatuses[1], fs.makeQualified(file1));
@@ -571,12 +579,12 @@ public class ITestAzureBlobFileSystemListStatus extends
     createAzCopyFolder(implicitPath);
 
     FileStatus[] statuses = fs.listStatus(implicitPath);
-    Assertions.assertThat(statuses.length)
+    assertThat(statuses.length)
         .describedAs("List size is not expected").isGreaterThanOrEqualTo(1);
     assertImplicitDirectoryFileStatus(statuses[0], fs.makeQualified(statuses[0].getPath()));
 
     FileStatus[] statuses1 = fs.listStatus(new Path(statuses[0].getPath().toString()));
-    Assertions.assertThat(statuses1.length)
+    assertThat(statuses1.length)
         .describedAs("List size is not expected").isGreaterThanOrEqualTo(1);
     assertFilePathFileStatus(statuses1[0], fs.makeQualified(statuses1[0].getPath()));
   }
@@ -588,7 +596,7 @@ public class ITestAzureBlobFileSystemListStatus extends
     fs.mkdirs(emptyDir);
 
     FileStatus[] statuses = fs.listStatus(emptyDir);
-    Assertions.assertThat(statuses.length)
+    assertThat(statuses.length)
         .describedAs("List size is not expected").isEqualTo(0);
   }
 
@@ -599,7 +607,7 @@ public class ITestAzureBlobFileSystemListStatus extends
     fs.create(renamePendingJsonPath);
 
     FileStatus[] statuses = fs.listStatus(renamePendingJsonPath);
-    Assertions.assertThat(statuses.length)
+    assertThat(statuses.length)
         .describedAs("List size is not expected").isEqualTo(1);
     assertFilePathFileStatus(statuses[0], fs.makeQualified(statuses[0].getPath()));
   }
@@ -618,18 +626,18 @@ public class ITestAzureBlobFileSystemListStatus extends
         "/testContinuationToken", false, 1, null, getTestTracingContext(fs, true),
         fs.getAbfsStore().getUri());
 
-    Assertions.assertThat(listResponseData.getContinuationToken())
+    assertThat(listResponseData.getContinuationToken())
         .describedAs("Continuation Token Should not be null").isNotNull();
-    Assertions.assertThat(listResponseData.getFileStatusList())
+    assertThat(listResponseData.getFileStatusList())
         .describedAs("Listing Size Not as expected").hasSize(1);
 
     ListResponseData listResponseData1 =  fs.getAbfsStore().getClient().listPath(
         "/testContinuationToken", false, 1, listResponseData.getContinuationToken(), getTestTracingContext(fs, true),
         fs.getAbfsStore().getUri());
 
-    Assertions.assertThat(listResponseData1.getContinuationToken())
+    assertThat(listResponseData1.getContinuationToken())
         .describedAs("Continuation Token Should be null").isNull();
-    Assertions.assertThat(listResponseData1.getFileStatusList())
+    assertThat(listResponseData1.getFileStatusList())
         .describedAs("Listing Size Not as expected").hasSize(1);
   }
 
@@ -660,9 +668,9 @@ public class ITestAzureBlobFileSystemListStatus extends
         "/testInvalidContinuationToken", false, 1, "",
         getTestTracingContext(fs, true), fs.getAbfsStore().getUri());
 
-    Assertions.assertThat(listResponseData.getContinuationToken())
+    assertThat(listResponseData.getContinuationToken())
         .describedAs("Continuation Token Should Not be null").isNotNull();
-    Assertions.assertThat(listResponseData.getFileStatusList())
+    assertThat(listResponseData.getFileStatusList())
         .describedAs("Listing Size Not as expected").hasSize(1);
   }
 
@@ -675,13 +683,13 @@ public class ITestAzureBlobFileSystemListStatus extends
    */
   @Test
   public void testDuplicateEntriesAcrossListBlobIterations() throws Exception {
-    AzureBlobFileSystem fs = Mockito.spy(getFileSystem());
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+    AzureBlobFileSystem fs = spy(getFileSystem());
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
     store.getAbfsConfiguration().setListMaxResults(1);
-    AbfsClient client = Mockito.spy(store.getClient());
+    AbfsClient client = spy(store.getClient());
 
-    Mockito.doReturn(store).when(fs).getAbfsStore();
-    Mockito.doReturn(client).when(store).getClient();
+    doReturn(store).when(fs).getAbfsStore();
+    doReturn(client).when(store).getClient();
 
     /*
      * Following entries will be created inside the root path.
@@ -722,11 +730,11 @@ public class ITestAzureBlobFileSystemListStatus extends
 
     // Assert that client.listPath was called 11 times.
     // This will assert server returned 11 entries in total.
-    Mockito.verify(client, Mockito.times(TOTAL_NUMBER_OF_PATHS))
+    verify(client, times(TOTAL_NUMBER_OF_PATHS))
         .listPath(eq(ROOT_PATH), eq(false), eq(1), any(), any(), any());
 
     // Assert that after duplicate removal, only 7 unique entries are returned.
-    Assertions.assertThat(fileStatuses.length)
+    assertThat(fileStatuses.length)
         .describedAs("List size is not expected").isEqualTo(NUMBER_OF_UNIQUE_PATHS);
 
     // Assert that for duplicates, entry corresponding to marker blob is returned.
@@ -741,7 +749,7 @@ public class ITestAzureBlobFileSystemListStatus extends
     // Assert that there are no duplicates in the returned file statuses.
     Set<Path> uniquePaths = new HashSet<>();
     for (FileStatus fileStatus : fileStatuses) {
-      Assertions.assertThat(uniquePaths.add(fileStatus.getPath()))
+      assertThat(uniquePaths.add(fileStatus.getPath()))
           .describedAs("Duplicate Entries found")
           .isTrue();
     }
@@ -749,13 +757,13 @@ public class ITestAzureBlobFileSystemListStatus extends
 
   private void assertFilePathFileStatus(final FileStatus fileStatus,
       final Path qualifiedPath) {
-    Assertions.assertThat(fileStatus.getPath())
+    assertThat(fileStatus.getPath())
         .describedAs("Path Not as expected").isEqualTo(qualifiedPath);
-    Assertions.assertThat(fileStatus.isFile())
+    assertThat(fileStatus.isFile())
         .describedAs("Expecting a File Path").isEqualTo(true);
-    Assertions.assertThat(fileStatus.isDirectory())
+    assertThat(fileStatus.isDirectory())
         .describedAs("Expecting a File Path").isEqualTo(false);
-    Assertions.assertThat(fileStatus.getModificationTime()).isNotEqualTo(0);
+    assertThat(fileStatus.getModificationTime()).isNotEqualTo(0);
   }
 
   private void assertImplicitDirectoryFileStatus(final FileStatus fileStatus,
@@ -763,7 +771,7 @@ public class ITestAzureBlobFileSystemListStatus extends
     assertDirectoryFileStatus(fileStatus, qualifiedPath);
     DirectoryStateHelper.isImplicitDirectory(qualifiedPath, getFileSystem(),
         getTestTracingContext(getFileSystem(), true));
-    Assertions.assertThat(fileStatus.getModificationTime())
+    assertThat(fileStatus.getModificationTime())
         .describedAs("Last Modified Time Not as Expected").isEqualTo(0);
   }
 
@@ -772,19 +780,19 @@ public class ITestAzureBlobFileSystemListStatus extends
     assertDirectoryFileStatus(fileStatus, qualifiedPath);
     DirectoryStateHelper.isExplicitDirectory(qualifiedPath, getFileSystem(),
         getTestTracingContext(getFileSystem(), true));
-    Assertions.assertThat(fileStatus.getModificationTime())
+    assertThat(fileStatus.getModificationTime())
         .describedAs("Last Modified Time Not as Expected").isNotEqualTo(0);
   }
 
   private void assertDirectoryFileStatus(final FileStatus fileStatus,
       final Path qualifiedPath) {
-    Assertions.assertThat(fileStatus.getPath())
+    assertThat(fileStatus.getPath())
         .describedAs("Path Not as Expected").isEqualTo(qualifiedPath);
-    Assertions.assertThat(fileStatus.isDirectory())
+    assertThat(fileStatus.isDirectory())
         .describedAs("Expecting a Directory Path").isEqualTo(true);
-    Assertions.assertThat(fileStatus.isFile())
+    assertThat(fileStatus.isFile())
         .describedAs("Expecting a Directory Path").isEqualTo(false);
-    Assertions.assertThat(fileStatus.getLen())
+    assertThat(fileStatus.getLen())
         .describedAs("Content Length Not as Expected").isEqualTo(0);
   }
 
@@ -795,7 +803,7 @@ public class ITestAzureBlobFileSystemListStatus extends
    * @param newHeader the header to add in place of the old one
    */
   public static void mockAbfsRestOperation(AbfsBlobClient abfsBlobClient, String... newHeader) {
-    Mockito.doAnswer(invocation -> {
+    doAnswer(invocation -> {
       List<AbfsHttpHeader> requestHeaders = invocation.getArgument(3);
 
       // Remove the actual HDI config header and add the new one
@@ -818,13 +826,13 @@ public class ITestAzureBlobFileSystemListStatus extends
    * @return the mocked AbfsBlobClient
    */
   public static AbfsBlobClient mockIngressClientHandler(AzureBlobFileSystem fs) {
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-    AbfsClientHandler clientHandler = Mockito.spy(store.getClientHandler());
-    AbfsBlobClient abfsBlobClient = (AbfsBlobClient) Mockito.spy(
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+    AbfsClientHandler clientHandler = spy(store.getClientHandler());
+    AbfsBlobClient abfsBlobClient = (AbfsBlobClient) spy(
         clientHandler.getClient());
     fs.getAbfsStore().setClient(abfsBlobClient);
     fs.getAbfsStore().setClientHandler(clientHandler);
-    Mockito.doReturn(abfsBlobClient).when(clientHandler).getIngressClient();
+    doReturn(abfsBlobClient).when(clientHandler).getIngressClient();
     return abfsBlobClient;
   }
 
@@ -833,7 +841,7 @@ public class ITestAzureBlobFileSystemListStatus extends
    * verifying the correct header and directory state.
    */
   private void testIsDirectory(boolean expected, String... configName) throws Exception {
-    try (AzureBlobFileSystem fs = Mockito.spy(getFileSystem())) {
+    try (AzureBlobFileSystem fs = spy(getFileSystem())) {
       assumeBlobServiceType();
       AbfsBlobClient abfsBlobClient = mockIngressClientHandler(fs);
       // Mock the operation to modify the headers
@@ -851,17 +859,17 @@ public class ITestAzureBlobFileSystemListStatus extends
           true, getTestTracingContext(fs, true),
           null).getResult();
 
-      Assertions.assertThat(abfsBlobClient.checkIsDir(op))
+      assertThat(abfsBlobClient.checkIsDir(op))
           .describedAs("Directory should be marked as " + expected)
           .isEqualTo(expected);
 
       // Verify the header and directory state
-      Assertions.assertThat(fileStatus.length)
+      assertThat(fileStatus.length)
           .describedAs("Expected directory state: " + expected)
           .isEqualTo(1);
 
       // Verify the header and directory state
-      Assertions.assertThat(fileStatus[0].isDirectory())
+      assertThat(fileStatus[0].isDirectory())
           .describedAs("Expected directory state: " + expected)
           .isEqualTo(expected);
 

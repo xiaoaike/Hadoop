@@ -22,12 +22,6 @@ import java.lang.reflect.Field;
 import java.net.URL;
 import java.util.Arrays;
 
-import org.junit.Assert;
-import org.junit.Assume;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.azurebfs.contracts.exceptions.AbfsRestOperationException;
 import org.apache.hadoop.fs.azurebfs.contracts.services.AzureServiceErrorCode;
@@ -35,23 +29,21 @@ import org.apache.hadoop.fs.azurebfs.services.AbfsClient;
 import org.apache.hadoop.fs.CommonConfigurationKeysPublic;
 import org.apache.hadoop.fs.azurebfs.constants.FileSystemUriSchemes;
 import org.apache.hadoop.fs.azurebfs.services.AuthType;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.apache.hadoop.fs.azurebfs.constants.ConfigurationKeys.FS_AZURE_ALWAYS_USE_HTTPS;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Parameterized test of ABFS CLIENT URL scheme verification.
  */
-
-@RunWith(Parameterized.class)
 public class ITestClientUrlScheme extends AbstractAbfsIntegrationTest{
 
-  @Parameterized.Parameter
   public boolean useSecureScheme;
 
-  @Parameterized.Parameter(1)
   public boolean alwaysUseHttps;
 
-  @Parameterized.Parameters
   public static Iterable<Object[]> params() {
     return Arrays.asList(
             new Object[][]{
@@ -65,12 +57,21 @@ public class ITestClientUrlScheme extends AbstractAbfsIntegrationTest{
   public ITestClientUrlScheme() throws Exception {
     super();
     // authentication like OAUTH must use HTTPS
-    Assume.assumeTrue("ITestClientUrlScheme is skipped because auth type is not SharedKey",
-            getAuthType() == AuthType.SharedKey);
+    assumeTrue(getAuthType() == AuthType.SharedKey,
+        "ITestClientUrlScheme is skipped because auth type is not SharedKey");
   }
 
-  @Test
-  public void testClientUrlScheme() throws Exception {
+  public void initITestClientUrlScheme(boolean pUseSecureScheme,
+    boolean pAlwaysUseHttps) {
+    this.useSecureScheme = pUseSecureScheme;
+    this.alwaysUseHttps = pAlwaysUseHttps;
+  }
+
+  @ParameterizedTest
+  @MethodSource("params")
+  public void testClientUrlScheme(boolean pUseSecureScheme,
+    boolean pAlwaysUseHttps) throws Exception {
+    initITestClientUrlScheme(pUseSecureScheme, pAlwaysUseHttps);
     String[] urlWithoutScheme = this.getTestUrl().split(":");
     String fsUrl;
     // update filesystem scheme
@@ -110,9 +111,9 @@ public class ITestClientUrlScheme extends AbstractAbfsIntegrationTest{
     String url = ((URL) baseUrlField.get(client)).toString();
 
     if (expectHttpConnection) {
-      Assert.assertTrue(url.startsWith(FileSystemUriSchemes.HTTP_SCHEME));
+      assertTrue(url.startsWith(FileSystemUriSchemes.HTTP_SCHEME));
     } else {
-      Assert.assertTrue(url.startsWith(FileSystemUriSchemes.HTTPS_SCHEME));
+      assertTrue(url.startsWith(FileSystemUriSchemes.HTTPS_SCHEME));
     }
   }
 }

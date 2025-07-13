@@ -18,18 +18,23 @@
 
 package org.apache.hadoop.fs.azurebfs;
 
+import org.junit.jupiter.api.Timeout;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.azure.integration.AzureTestConstants;
 
+import java.util.concurrent.TimeUnit;
+
+import static org.apache.hadoop.fs.azure.integration.AzureTestConstants.SCALE_TEST_TIMEOUT_MILLIS;
 import static org.apache.hadoop.fs.azure.integration.AzureTestUtils.assumeScaleTestsEnabled;
 
 /**
  * Integration tests at bigger scale; configurable as to
  * size, off by default.
  */
+@Timeout(value = SCALE_TEST_TIMEOUT_MILLIS, unit = TimeUnit.MILLISECONDS)
 public class AbstractAbfsScaleTest extends AbstractAbfsIntegrationTest  {
 
   protected static final Logger LOG =
@@ -37,11 +42,6 @@ public class AbstractAbfsScaleTest extends AbstractAbfsIntegrationTest  {
 
   public AbstractAbfsScaleTest() throws Exception {
     super();
-  }
-
-  @Override
-  protected int getTestTimeoutMillis() {
-    return AzureTestConstants.SCALE_TEST_TIMEOUT_MILLIS;
   }
 
   @Override

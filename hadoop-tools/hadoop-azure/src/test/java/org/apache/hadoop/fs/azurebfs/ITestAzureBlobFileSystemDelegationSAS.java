@@ -27,10 +27,7 @@ import java.util.Hashtable;
 import java.util.List;
 import java.util.UUID;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Assume;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -68,6 +65,12 @@ import static org.apache.hadoop.fs.permission.AclEntryScope.DEFAULT;
 import static org.apache.hadoop.fs.permission.AclEntryType.GROUP;
 import static org.apache.hadoop.fs.permission.AclEntryType.USER;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 /**
  * Test Perform Authorization Check operation
@@ -83,14 +86,14 @@ public class ITestAzureBlobFileSystemDelegationSAS extends AbstractAbfsIntegrati
   public ITestAzureBlobFileSystemDelegationSAS() throws Exception {
     // These tests rely on specific settings in azure-auth-keys.xml:
     String sasProvider = getRawConfiguration().get(FS_AZURE_SAS_TOKEN_PROVIDER_TYPE);
-    Assume.assumeTrue(MockDelegationSASTokenProvider.class.getCanonicalName().equals(sasProvider));
-    Assume.assumeNotNull(getRawConfiguration().get(TestConfigurationKeys.FS_AZURE_TEST_APP_ID));
-    Assume.assumeNotNull(getRawConfiguration().get(TestConfigurationKeys.FS_AZURE_TEST_APP_SECRET));
-    Assume.assumeNotNull(getRawConfiguration().get(TestConfigurationKeys.FS_AZURE_TEST_APP_SERVICE_PRINCIPAL_TENANT_ID));
-    Assume.assumeNotNull(getRawConfiguration().get(TestConfigurationKeys.FS_AZURE_TEST_APP_SERVICE_PRINCIPAL_OBJECT_ID));
+    assumeTrue(MockDelegationSASTokenProvider.class.getCanonicalName().equals(sasProvider));
+    assumeNotNull(getRawConfiguration().get(TestConfigurationKeys.FS_AZURE_TEST_APP_ID));
+    assumeNotNull(getRawConfiguration().get(TestConfigurationKeys.FS_AZURE_TEST_APP_SECRET));
+    assumeNotNull(getRawConfiguration().get(TestConfigurationKeys.FS_AZURE_TEST_APP_SERVICE_PRINCIPAL_TENANT_ID));
+    assumeNotNull(getRawConfiguration().get(TestConfigurationKeys.FS_AZURE_TEST_APP_SERVICE_PRINCIPAL_OBJECT_ID));
     // The test uses shared key to create a random filesystem and then creates another
     // instance of this filesystem using SAS authorization.
-    Assume.assumeTrue(this.getAuthType() == AuthType.SharedKey);
+    assumeTrue(this.getAuthType() == AuthType.SharedKey);
   }
 
   @Override
@@ -114,10 +117,10 @@ public class ITestAzureBlobFileSystemDelegationSAS extends AbstractAbfsIntegrati
     fs.setOwner(rootPath, MockDelegationSASTokenProvider.TEST_OWNER, null);
     fs.setPermission(rootPath, new FsPermission(FsAction.ALL, FsAction.READ_EXECUTE, FsAction.EXECUTE));
     FileStatus rootStatus = fs.getFileStatus(rootPath);
-    assertEquals("The directory permissions are not expected.", "rwxr-x--x", rootStatus.getPermission().toString());
-    assertEquals("The directory owner is not expected.",
-        MockDelegationSASTokenProvider.TEST_OWNER,
-        rootStatus.getOwner());
+    assertEquals("The directory permissions are not expected.", "rwxr-x--x",
+        rootStatus.getPermission().toString());
+    assertEquals(MockDelegationSASTokenProvider.TEST_OWNER,
+        rootStatus.getOwner(), "The directory owner is not expected.");
 
     Path dirPath = new Path(UUID.randomUUID().toString());
     fs.mkdirs(dirPath);
@@ -129,8 +132,10 @@ public class ITestAzureBlobFileSystemDelegationSAS extends AbstractAbfsIntegrati
     FileStatus dirStatus = fs.getFileStatus(dirPath);
     FileStatus fileStatus = fs.getFileStatus(filePath);
 
-    assertEquals("The owner is not expected.", MockDelegationSASTokenProvider.TEST_OWNER, dirStatus.getOwner());
-    assertEquals("The owner is not expected.", MockDelegationSASTokenProvider.TEST_OWNER, fileStatus.getOwner());
+    assertEquals(MockDelegationSASTokenProvider.TEST_OWNER, dirStatus.getOwner(),
+        "The owner is not expected.");
+    assertEquals(MockDelegationSASTokenProvider.TEST_OWNER, fileStatus.getOwner(),
+        "The owner is not expected.");
     assertEquals("The directory permissions are not expected.", "rwxr-xr-x", dirStatus.getPermission().toString());
     assertEquals("The file permissions are not expected.", "r--r-----", fileStatus.getPermission().toString());
 
@@ -462,16 +467,16 @@ public class ITestAzureBlobFileSystemDelegationSAS extends AbstractAbfsIntegrati
     List<? extends ListResultEntrySchema> list = op.getResult()
         .getListResultSchema()
         .paths();
-    Assertions.assertThat(list).hasSize(2);
+    assertThat(list).hasSize(2);
 
     client.deletePath(implicitDir.toString(), true, "",
         getTestTracingContext(fs, false));
 
-    Assertions.assertThat(fs.exists(file1))
+    assertThat(fs.exists(file1))
         .describedAs("Deleted file1 should not exist.").isFalse();
-    Assertions.assertThat(fs.exists(file2))
+    assertThat(fs.exists(file2))
         .describedAs("Deleted file2 should not exist.").isFalse();
-    Assertions.assertThat(fs.exists(implicitDir))
+    assertThat(fs.exists(implicitDir))
         .describedAs("The parent dir should not exist.")
         .isFalse();
   }
@@ -485,10 +490,10 @@ public class ITestAzureBlobFileSystemDelegationSAS extends AbstractAbfsIntegrati
    * @return the spied AbfsClient for interaction verification
    */
   private AbfsClient addSpyHooksOnClient(final AzureBlobFileSystem fs) {
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-    Mockito.doReturn(store).when(fs).getAbfsStore();
-    AbfsClient client = Mockito.spy(store.getClient());
-    Mockito.doReturn(client).when(store).getClient();
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+    doReturn(store).when(fs).getAbfsStore();
+    AbfsClient client = spy(store.getClient());
+    doReturn(client).when(store).getClient();
     return client;
   }
 
@@ -501,10 +506,10 @@ public class ITestAzureBlobFileSystemDelegationSAS extends AbstractAbfsIntegrati
     AbfsHttpOperation result = op.getResult();
     String url = result.getMaskedUrl();
     String encodedUrl = result.getMaskedEncodedUrl();
-    Assertions.assertThat(url.substring(url.indexOf("sig=")))
+    assertThat(url.substring(url.indexOf("sig=")))
         .describedAs("Signature query param should be masked")
         .startsWith("sig=XXXXX");
-    Assertions.assertThat(encodedUrl.substring(encodedUrl.indexOf("sig%3D")))
+    assertThat(encodedUrl.substring(encodedUrl.indexOf("sig%3D")))
         .describedAs("Signature query param should be masked")
         .startsWith("sig%3DXXXXX");
   }
@@ -513,7 +518,7 @@ public class ITestAzureBlobFileSystemDelegationSAS extends AbstractAbfsIntegrati
   // Test masking of signature for rename operation for Blob
   public void testSignatureMaskforBlob() throws Exception {
     assumeBlobServiceType();
-    final AzureBlobFileSystem fs = Mockito.spy(this.getFileSystem());
+    final AzureBlobFileSystem fs = spy(this.getFileSystem());
     AbfsBlobClient client = (AbfsBlobClient) addSpyHooksOnClient(fs);
 
     fs.getAbfsStore().setClient(client);
@@ -521,35 +526,35 @@ public class ITestAzureBlobFileSystemDelegationSAS extends AbstractAbfsIntegrati
     String dest = "/testABC" + "/abc.txt";
     fs.create(new Path(src)).close();
 
-    Mockito.doAnswer(answer -> {
-          Path srcCopy = answer.getArgument(0);
-          Path dstCopy = answer.getArgument(1);
-          String leaseId = answer.getArgument(2);
-          TracingContext tracingContext = answer.getArgument(3);
-          AbfsRestOperation op
-              = ((AbfsBlobClient) getFileSystem().getAbfsClient()).copyBlob(srcCopy,
-              dstCopy, leaseId, tracingContext);
-          checkSignatureMaskAssertions(op);
-          return answer.callRealMethod();
-        })
-        .when(client)
-        .copyBlob(Mockito.any(Path.class), Mockito.any(Path.class),
-            Mockito.any(String.class), Mockito.any(TracingContext.class));
+    doAnswer(answer -> {
+        Path srcCopy = answer.getArgument(0);
+        Path dstCopy = answer.getArgument(1);
+        String leaseId = answer.getArgument(2);
+        TracingContext tracingContext = answer.getArgument(3);
+        AbfsRestOperation op =
+            ((AbfsBlobClient) getFileSystem().getAbfsClient()).copyBlob(srcCopy,
+            dstCopy, leaseId, tracingContext);
+        checkSignatureMaskAssertions(op);
+        return answer.callRealMethod();
+    })
+    .when(client)
+    .copyBlob(any(Path.class), any(Path.class),
+    any(String.class), any(TracingContext.class));
 
-    Mockito.doAnswer(answer -> {
-          Path blobPath = answer.getArgument(0);
-          String leaseId = answer.getArgument(1);
-          TracingContext tracingContext = answer.getArgument(2);
-          AbfsRestOperation op
-              = ((AbfsBlobClient) getFileSystem().getAbfsClient()).deleteBlobPath(
-              blobPath,
-              leaseId, tracingContext);
-          checkSignatureMaskAssertions(op);
-          return answer.callRealMethod();
-        })
-        .when(client)
-        .deleteBlobPath(Mockito.any(Path.class), Mockito.any(String.class),
-            Mockito.any(TracingContext.class));
+    doAnswer(answer -> {
+        Path blobPath = answer.getArgument(0);
+        String leaseId = answer.getArgument(1);
+        TracingContext tracingContext = answer.getArgument(2);
+        AbfsRestOperation op =
+            ((AbfsBlobClient) getFileSystem().getAbfsClient()).deleteBlobPath(
+            blobPath,
+            leaseId, tracingContext);
+        checkSignatureMaskAssertions(op);
+        return answer.callRealMethod();
+    })
+    .when(client)
+    .deleteBlobPath(any(Path.class), any(String.class),
+    any(TracingContext.class));
 
     client.renamePath(src, dest, null,
         getTestTracingContext(fs, false), null,
@@ -591,9 +596,8 @@ public class ITestAzureBlobFileSystemDelegationSAS extends AbstractAbfsIntegrati
     assertEquals("The permissions are not expected.",
         "rwxr-x---",
         rootStatus.getPermission().toString());
-    assertNotEquals("The owner is not expected.",
-        MockDelegationSASTokenProvider.TEST_OWNER,
-        rootStatus.getOwner());
+    assertNotEquals(MockDelegationSASTokenProvider.TEST_OWNER,
+        rootStatus.getOwner(), "The owner is not expected.");
 
     // Attempt to set permission without being the owner.
     intercept(AccessDeniedException.class,
@@ -611,9 +615,8 @@ public class ITestAzureBlobFileSystemDelegationSAS extends AbstractAbfsIntegrati
     assertEquals("The permissions are not expected.",
         "rwxr-x--x",
         rootStatus.getPermission().toString());
-    assertEquals("The directory owner is not expected.",
-        MockDelegationSASTokenProvider.TEST_OWNER,
-        rootStatus.getOwner());
+    assertEquals(MockDelegationSASTokenProvider.TEST_OWNER,
+        rootStatus.getOwner(), "The directory owner is not expected.");
   }
 
   @Test
@@ -628,9 +631,8 @@ public class ITestAzureBlobFileSystemDelegationSAS extends AbstractAbfsIntegrati
     assertEquals("The permissions are not expected.",
         "rw-r--r--",
         status.getPermission().toString());
-    assertNotEquals("The owner is not expected.",
-        TestConfigurationKeys.FS_AZURE_TEST_APP_SERVICE_PRINCIPAL_OBJECT_ID,
-        status.getOwner());
+    assertNotEquals(TestConfigurationKeys.FS_AZURE_TEST_APP_SERVICE_PRINCIPAL_OBJECT_ID,
+        status.getOwner(), "The owner is not expected.");
 
     fs.setPermission(path, new FsPermission(FsAction.READ, FsAction.READ, FsAction.NONE));
 

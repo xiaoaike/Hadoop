@@ -20,8 +20,7 @@ package org.apache.hadoop.fs.azurebfs;
 
 import java.net.URI;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.CommonConfigurationKeysPublic;
@@ -34,7 +33,7 @@ import static org.apache.hadoop.fs.CommonPathCapabilities.ETAGS_AVAILABLE;
 import static org.apache.hadoop.fs.CommonPathCapabilities.ETAGS_PRESERVED_IN_RENAME;
 import static org.apache.hadoop.fs.CommonPathCapabilities.FS_ACLS;
 import static org.apache.hadoop.fs.azurebfs.constants.InternalConstants.CAPABILITY_SAFE_READAHEAD;
-import static org.junit.Assume.assumeTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test AzureBlobFileSystem initialization.
@@ -58,7 +57,7 @@ public class ITestFileSystemInitialization extends AbstractAbfsIntegrationTest {
             null,
             null,
             null));
-    assertNotNull("working directory", fs.getWorkingDirectory());
+    assertNotNull(fs.getWorkingDirectory(), "working directory");
   }
 
   @Test
@@ -79,7 +78,7 @@ public class ITestFileSystemInitialization extends AbstractAbfsIntegrationTest {
           null,
           null,
           null));
-      assertNotNull("working directory", fs.getWorkingDirectory());
+      assertNotNull(fs.getWorkingDirectory(), "working directory");
     }
   }
 
@@ -89,18 +88,18 @@ public class ITestFileSystemInitialization extends AbstractAbfsIntegrationTest {
 
     final Path p = new Path("}");
     // etags always present
-    Assertions.assertThat(fs.hasPathCapability(p, ETAGS_AVAILABLE))
+    assertThat(fs.hasPathCapability(p, ETAGS_AVAILABLE))
         .describedAs("path capability %s in %s", ETAGS_AVAILABLE, fs)
         .isTrue();
     // readahead always correct
-    Assertions.assertThat(fs.hasPathCapability(p, CAPABILITY_SAFE_READAHEAD))
+    assertThat(fs.hasPathCapability(p, CAPABILITY_SAFE_READAHEAD))
         .describedAs("path capability %s in %s", CAPABILITY_SAFE_READAHEAD, fs)
         .isTrue();
 
     // etags-over-rename and ACLs are either both true or both false.
     final boolean etagsAcrossRename = fs.hasPathCapability(p, ETAGS_PRESERVED_IN_RENAME);
     final boolean acls = fs.hasPathCapability(p, FS_ACLS);
-    Assertions.assertThat(etagsAcrossRename)
+    assertThat(etagsAcrossRename)
         .describedAs("capabilities %s=%s and %s=%s in %s",
             ETAGS_PRESERVED_IN_RENAME, etagsAcrossRename,
             FS_ACLS, acls, fs)

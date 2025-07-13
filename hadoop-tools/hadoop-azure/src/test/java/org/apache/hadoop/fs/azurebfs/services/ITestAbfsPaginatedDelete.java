@@ -24,7 +24,7 @@ import java.util.UUID;
 
 import org.assertj.core.api.Assertions;
 import org.junit.Assume;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import org.apache.commons.lang3.StringUtils;

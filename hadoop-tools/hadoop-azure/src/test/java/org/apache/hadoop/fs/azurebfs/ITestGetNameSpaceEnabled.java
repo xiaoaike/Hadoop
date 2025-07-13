@@ -21,10 +21,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.UUID;
 
-import org.junit.Assume;
-import org.junit.Test;
-import org.assertj.core.api.Assertions;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.fs.CommonConfigurationKeysPublic;
 import org.apache.hadoop.fs.FileSystem;
@@ -46,12 +43,16 @@ import static java.net.HttpURLConnection.HTTP_UNAVAILABLE;
 import static org.apache.hadoop.fs.azurebfs.constants.ConfigurationKeys.AZURE_MAX_IO_RETRIES;
 import static org.apache.hadoop.fs.azurebfs.constants.ConfigurationKeys.accountProperty;
 import static org.apache.hadoop.fs.azurebfs.constants.TestConfigurationKeys.FS_AZURE_ACCOUNT_KEY;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
@@ -79,28 +80,27 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
 
   @Test
   public void testXNSAccount() throws IOException {
-    Assume.assumeTrue("Skip this test because the account being used for test is a non XNS account",
-            isUsingXNSAccount);
-    assertTrue("Expecting getIsNamespaceEnabled() return true",
-        getIsNamespaceEnabled(getFileSystem()));
+    assumeTrue(isUsingXNSAccount, "Skip this test because the account being used for test is a non XNS account");
+    assertTrue(getIsNamespaceEnabled(getFileSystem()),
+        "Expecting getIsNamespaceEnabled() return true");
   }
 
   @Test
   public void testNonXNSAccount() throws IOException {
     assumeValidTestConfigPresent(getRawConfiguration(), FS_AZURE_TEST_NAMESPACE_ENABLED_ACCOUNT);
-    Assume.assumeFalse("Skip this test because the account being used for test is a XNS account",
-            isUsingXNSAccount);
-    assertFalse("Expecting getIsNamespaceEnabled() return false",
-        getIsNamespaceEnabled(getFileSystem()));
+    assumeFalse(isUsingXNSAccount,
+        "Skip this test because the account being used for test is a XNS account");
+    assertFalse(getIsNamespaceEnabled(getFileSystem()),
+        "Expecting getIsNamespaceEnabled() return false");
   }
 
   @Test
   public void testGetIsNamespaceEnabledWhenConfigIsTrue() throws Exception {
     assumeValidTestConfigPresent(getRawConfiguration(), FS_AZURE_TEST_NAMESPACE_ENABLED_ACCOUNT);
-    Assume.assumeTrue("Blob Endpoint Does not Allow FS init on HNS Account",
-        getAbfsServiceType() == AbfsServiceType.DFS);
+    assumeTrue(getAbfsServiceType() == AbfsServiceType.DFS,
+        "Blob Endpoint Does not Allow FS init on HNS Account");
     AzureBlobFileSystem fs = getNewFSWithHnsConf(TRUE_STR);
-    Assertions.assertThat(getIsNamespaceEnabled(fs)).describedAs(
+    assertThat(getIsNamespaceEnabled(fs)).describedAs(
         "getIsNamespaceEnabled should return true when the "
             + "config is set as true").isTrue();
     fs.getAbfsStore().deleteFilesystem(getTestTracingContext(fs, false));
@@ -111,7 +111,7 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
   public void testGetIsNamespaceEnabledWhenConfigIsFalse() throws Exception {
     assumeValidTestConfigPresent(getRawConfiguration(), FS_AZURE_TEST_NAMESPACE_ENABLED_ACCOUNT);
     AzureBlobFileSystem fs = getNewFSWithHnsConf(FALSE_STR);
-    Assertions.assertThat(getIsNamespaceEnabled(fs)).describedAs(
+    assertThat(getIsNamespaceEnabled(fs)).describedAs(
         "getIsNamespaceEnabled should return false when the "
             + "config is set as false").isFalse();
     fs.getAbfsStore().deleteFilesystem(getTestTracingContext(fs, false));
@@ -123,7 +123,7 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
         DEFAULT_FS_AZURE_ACCOUNT_IS_HNS_ENABLED);
     boolean expectedValue = this.getConfiguration()
         .getBoolean(FS_AZURE_TEST_NAMESPACE_ENABLED_ACCOUNT, false);
-    Assertions.assertThat(getIsNamespaceEnabled(fs)).describedAs(
+    assertThat(getIsNamespaceEnabled(fs)).describedAs(
         "getIsNamespaceEnabled should return the value "
             + "configured for fs.azure.test.namespace.enabled")
         .isEqualTo(expectedValue);
@@ -171,7 +171,7 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
         ? FILESYSTEM_NOT_FOUND_ERROR
         : CONTAINER_NOT_FOUND_ERROR;
 
-    Assertions.assertThat(ex.getMessage()).describedAs(
+    assertThat(ex.getMessage()).describedAs(
             "Expecting FileNotFoundException with message: " + expectedExceptionMessage)
         .contains(expectedExceptionMessage);
   }
@@ -239,8 +239,8 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
 
   private AbfsClient callAbfsGetIsNamespaceEnabledAndReturnMockAbfsClient()
       throws IOException {
-    final AzureBlobFileSystem abfs = Mockito.spy(this.getFileSystem());
-    final AzureBlobFileSystemStore abfsStore = Mockito.spy(abfs.getAbfsStore());
+    final AzureBlobFileSystem abfs = spy(this.getFileSystem());
+    final AzureBlobFileSystemStore abfsStore = spy(abfs.getAbfsStore());
     final AbfsDfsClient mockClient = mock(AbfsDfsClient.class);
     doReturn(abfsStore).when(abfs).getAbfsStore();
     doReturn(mockClient).when(abfsStore).getClient();
@@ -265,7 +265,7 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
 
   private void ensureGetAclDetermineHnsStatusAccuratelyInternal(int statusCode,
       boolean expectedValue, boolean isExceptionExpected) throws Exception {
-    AzureBlobFileSystemStore store = Mockito.spy(getFileSystem().getAbfsStore());
+    AzureBlobFileSystemStore store = spy(getFileSystem().getAbfsStore());
     AbfsClient mockClient = mock(AbfsClient.class);
     store.getAbfsConfiguration().setIsNamespaceEnabledAccountForTesting(Trilean.UNKNOWN);
     doReturn(mockClient).when(store).getClient(AbfsServiceType.DFS);
@@ -276,23 +276,23 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
     if (isExceptionExpected) {
       try {
         store.getIsNamespaceEnabled(getTestTracingContext(getFileSystem(), false));
-        Assertions.fail(
+        fail(
             "Exception Should have been thrown with status code: " + statusCode);
       } catch (AbfsRestOperationException caughtEx) {
-        Assertions.assertThat(caughtEx.getStatusCode()).isEqualTo(statusCode);
-        Assertions.assertThat(caughtEx.getErrorMessage()).isEqualTo(ex.getErrorMessage());
+        assertThat(caughtEx.getStatusCode()).isEqualTo(statusCode);
+        assertThat(caughtEx.getErrorMessage()).isEqualTo(ex.getErrorMessage());
       }
     }
     // This should not trigger extra getAcl() call in case of exceptions.
     boolean isHnsEnabled = store.getIsNamespaceEnabled(
         getTestTracingContext(getFileSystem(), false));
-    Assertions.assertThat(isHnsEnabled).isEqualTo(expectedValue);
-    Assertions.assertThat(store.getClient().getIsNamespaceEnabled())
+    assertThat(isHnsEnabled).isEqualTo(expectedValue);
+    assertThat(store.getClient().getIsNamespaceEnabled())
         .describedAs("ABFS Client should return same isNameSpace value as store")
         .isEqualTo(expectedValue);
 
     // GetAcl() should be called only once to determine the HNS status.
-    Mockito.verify(mockClient, times(1))
+    verify(mockClient, times(1))
         .getAclStatus(anyString(), any(TracingContext.class));
   }
 
@@ -343,7 +343,7 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
     try {
       assertFileSystemInitWithExpectedHNSSettings(rawConfig, false);
     } catch (Exception e) {
-      Assertions.assertThat(e.getCause().getMessage())
+      assertThat(e.getCause().getMessage())
           .describedAs("getAcl() to determine HNS Nature of account should"
               + "fail with Unknown Host Exception").contains("UnknownHostException");
     }
@@ -364,17 +364,17 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
     AbfsConfiguration abfsConfig = new AbfsConfiguration(configuration, "bogusAccountName");
 
     // Test that the namespace value when config is not set
-    Assertions.assertThat(abfsConfig.getIsNamespaceEnabledAccount())
+    assertThat(abfsConfig.getIsNamespaceEnabledAccount())
         .describedAs("Namespace enabled should be unknown in case config is not set")
         .isEqualTo(Trilean.UNKNOWN);
 
     // In case no namespace config is present, file system init calls getAcl() to determine account type.
-    Assertions.assertThat(abfs.getIsNamespaceEnabled(getTestTracingContext(abfs, false)))
+    assertThat(abfs.getIsNamespaceEnabled(getTestTracingContext(abfs, false)))
         .describedAs("getIsNamespaceEnabled should return account type based on getAcl() call")
         .isEqualTo(abfs.getAbfsClient().getIsNamespaceEnabled());
 
     // In case no namespace config is present, file system init calls getAcl() to determine account type.
-    Assertions.assertThat(abfs.getAbfsStore().getAbfsConfiguration().getIsNamespaceEnabledAccount())
+    assertThat(abfs.getAbfsStore().getAbfsConfiguration().getIsNamespaceEnabledAccount())
         .describedAs("getIsNamespaceEnabled() should return updated account type based on getAcl() call")
         .isNotEqualTo(Trilean.UNKNOWN);
 
@@ -383,17 +383,17 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
     abfsConfig = new AbfsConfiguration(configuration, "bogusAccountName");
 
     // Test that the namespace enabled config is set correctly
-    Assertions.assertThat(abfsConfig.getIsNamespaceEnabledAccount())
+    assertThat(abfsConfig.getIsNamespaceEnabledAccount())
         .describedAs("Namespace enabled should be true in case config is set to true")
         .isEqualTo(Trilean.TRUE);
 
     // In case namespace config is present, same value will be return.
-    Assertions.assertThat(abfs.getIsNamespaceEnabled(getTestTracingContext(abfs, false)))
+    assertThat(abfs.getIsNamespaceEnabled(getTestTracingContext(abfs, false)))
         .describedAs("getIsNamespaceEnabled() should return true when config is set to true")
         .isEqualTo(true);
 
     // In case namespace config is present, same value will be return.
-    Assertions.assertThat(abfs.getAbfsClient().getIsNamespaceEnabled())
+    assertThat(abfs.getAbfsClient().getIsNamespaceEnabled())
         .describedAs("Client's getIsNamespaceEnabled() should return true when config is set to true")
         .isEqualTo(true);
 
@@ -402,17 +402,17 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
     abfsConfig = new AbfsConfiguration(configuration, "bogusAccountName");
 
     // Test that the namespace enabled config is set correctly
-    Assertions.assertThat(abfsConfig.getIsNamespaceEnabledAccount())
+    assertThat(abfsConfig.getIsNamespaceEnabledAccount())
         .describedAs("Namespace enabled should be false in case config is set to false")
         .isEqualTo(Trilean.FALSE);
 
     // In case namespace config is present, same value will be return.
-    Assertions.assertThat(abfs.getIsNamespaceEnabled(getTestTracingContext(abfs, false)))
+    assertThat(abfs.getIsNamespaceEnabled(getTestTracingContext(abfs, false)))
         .describedAs("getIsNamespaceEnabled() should return false when config is set to false")
         .isEqualTo(false);
 
     // In case namespace config is present, same value will be return.
-    Assertions.assertThat(abfs.getAbfsClient().getIsNamespaceEnabled())
+    assertThat(abfs.getAbfsClient().getIsNamespaceEnabled())
         .describedAs("Client's getIsNamespaceEnabled() should return false when config is set to false")
         .isEqualTo(false);
   }
@@ -427,15 +427,15 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
   @Test
   public void testFsInitShouldSetNamespaceConfig() throws Exception {
     // Mock the AzureBlobFileSystem and its dependencies
-    AzureBlobFileSystem mockFileSystem = Mockito.spy((AzureBlobFileSystem)
+    AzureBlobFileSystem mockFileSystem = spy((AzureBlobFileSystem)
         FileSystem.newInstance(getConfigurationWithoutHnsConfig()));
-    AzureBlobFileSystemStore mockStore = Mockito.spy(mockFileSystem.getAbfsStore());
-    AbfsClient abfsClient = Mockito.spy(mockStore.getClient());
-    Mockito.doReturn(abfsClient).when(mockStore).getClient();
-    Mockito.doReturn(abfsClient).when(mockStore).getClient(any());
+    AzureBlobFileSystemStore mockStore = spy(mockFileSystem.getAbfsStore());
+    AbfsClient abfsClient = spy(mockStore.getClient());
+    doReturn(abfsClient).when(mockStore).getClient();
+    doReturn(abfsClient).when(mockStore).getClient(any());
     abfsClient.getIsNamespaceEnabled();
     // Verify that getAclStatus is called once during initialization
-    Mockito.verify(abfsClient, times(0))
+    verify(abfsClient, times(0))
         .getAclStatus(anyString(), any(TracingContext.class));
 
     mockStore.getAbfsConfiguration().setIsNamespaceEnabledAccountForTesting(Trilean.UNKNOWN);
@@ -444,19 +444,19 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
     String errorMessage = intercept(InvalidConfigurationValueException.class, () -> {
       abfsClient.getIsNamespaceEnabled();
     }).getMessage();
-    Assertions.assertThat(errorMessage)
+    assertThat(errorMessage)
         .describedAs("Client should throw exception when namespace is unknown")
         .contains("Failed to determine account type");
 
     // In case of unknown namespace, store's getIsNamespaceEnabled should call getAclStatus
     // to determine the namespace status.
     mockStore.getIsNamespaceEnabled(getTestTracingContext(mockFileSystem, false));
-    Mockito.verify(abfsClient, times(1))
+    verify(abfsClient, times(1))
         .getAclStatus(anyString(), any(TracingContext.class));
 
     abfsClient.getIsNamespaceEnabled();
     // Verify that client's getNamespaceEnabled will not call getAclStatus again
-    Mockito.verify(abfsClient, times(1))
+    verify(abfsClient, times(1))
         .getAclStatus(anyString(), any(TracingContext.class));
   }
 
@@ -481,7 +481,7 @@ public class ITestGetNameSpaceEnabled extends AbstractAbfsIntegrationTest {
   private void assertFileSystemInitWithExpectedHNSSettings(
       Configuration configuration, boolean expectedIsHnsEnabledValue) throws IOException {
     try (AzureBlobFileSystem fs = (AzureBlobFileSystem) FileSystem.newInstance(configuration)) {
-      Assertions.assertThat(getIsNamespaceEnabled(fs)).describedAs(
+      assertThat(getIsNamespaceEnabled(fs)).describedAs(
           "getIsNamespaceEnabled should return true when the "
               + "account specific config is not set").isEqualTo(expectedIsHnsEnabledValue);
     } catch (Exception e) {

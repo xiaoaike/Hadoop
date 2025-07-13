@@ -22,9 +22,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileStatus;
@@ -52,6 +50,14 @@ import static org.apache.hadoop.fs.azurebfs.contracts.services.AzureServiceError
 import static org.apache.hadoop.fs.azurebfs.services.RenameAtomicity.SUFFIX;
 import static org.apache.hadoop.fs.azurebfs.utils.AbfsTestUtils.createFiles;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.anyInt;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 /**
  * Test rename recovery operation.
@@ -73,7 +79,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
    */
   @Test
   public void testRenameCopyFailureInBetween() throws Exception {
-    try (AzureBlobFileSystem fs = Mockito.spy(this.getFileSystem(getConfig()))) {
+    try (AzureBlobFileSystem fs = spy(this.getFileSystem(getConfig()))) {
       assumeBlobServiceType();
       AbfsBlobClient client = (AbfsBlobClient) addSpyHooksOnClient(fs);
       fs.getAbfsStore().setClient(client);
@@ -95,7 +101,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
    */
   @Test
   public void testRenameDeleteFailureInBetween() throws Exception {
-    try (AzureBlobFileSystem fs = Mockito.spy(this.getFileSystem(getConfig()))) {
+    try (AzureBlobFileSystem fs = spy(this.getFileSystem(getConfig()))) {
       assumeBlobServiceType();
       AbfsBlobClient client = (AbfsBlobClient) addSpyHooksOnClient(fs);
       fs.getAbfsStore().setClient(client);
@@ -107,7 +113,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
 
       // Track the number of delete operations
       AtomicInteger deleteCall = new AtomicInteger(0);
-      Mockito.doAnswer(deleteRequest -> {
+      doAnswer(deleteRequest -> {
         if (deleteCall.get() == FAILED_CALL) {
           throw new AbfsRestOperationException(
               BLOB_PATH_NOT_FOUND.getStatusCode(),
@@ -117,8 +123,8 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
         }
         deleteCall.incrementAndGet();
         return deleteRequest.callRealMethod();
-      }).when(client).deleteBlobPath(Mockito.any(Path.class),
-          Mockito.anyString(), Mockito.any(TracingContext.class));
+      }).when(client).deleteBlobPath(any(Path.class),
+          anyString(), any(TracingContext.class));
 
       renameOperationWithRecovery(fs, src, dst, deleteCall);
     }
@@ -133,7 +139,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
    */
   @Test
   public void testRenameRecoveryWhenDestAlreadyExist() throws Exception {
-    try (AzureBlobFileSystem fs = Mockito.spy(this.getFileSystem(getConfig()))) {
+    try (AzureBlobFileSystem fs = spy(this.getFileSystem(getConfig()))) {
       assumeBlobServiceType();
       AbfsBlobClient client = (AbfsBlobClient) addSpyHooksOnClient(fs);
       fs.getAbfsStore().setClient(client);
@@ -162,7 +168,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
    */
   @Test
   public void testRenameRecoveryWithMarkerPresentInDest() throws Exception {
-    try (AzureBlobFileSystem fs = Mockito.spy(this.getFileSystem(getConfig()))) {
+    try (AzureBlobFileSystem fs = spy(this.getFileSystem(getConfig()))) {
       assumeBlobServiceType();
       AbfsBlobClient client = (AbfsBlobClient) addSpyHooksOnClient(fs);
       fs.getAbfsStore().setClient(client);
@@ -185,7 +191,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
    */
   @Test
   public void testRenameWhenAlreadyRenamePendingJsonFilePresent() throws Exception {
-    try (AzureBlobFileSystem fs = Mockito.spy(this.getFileSystem(getConfig()))) {
+    try (AzureBlobFileSystem fs = spy(this.getFileSystem(getConfig()))) {
       assumeBlobServiceType();
       AbfsBlobClient client = (AbfsBlobClient) addSpyHooksOnClient(fs);
       fs.getAbfsStore().setClient(client);
@@ -218,7 +224,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
 
     FileStatus[] fileStatuses = fs.listStatus(new Path("/hbase/A1"));
 
-    Assertions.assertThat(fileStatuses.length)
+    assertThat(fileStatuses.length)
         .describedAs("List should return 0 file")
         .isEqualTo(0);
     assertPendingJsonFile(fs, renameJson, fileStatuses, path, false);
@@ -244,7 +250,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
 
     FileStatus[] fileStatuses = fs.listStatus(new Path("/hbase/A1"));
 
-    Assertions.assertThat(fileStatuses.length)
+    assertThat(fileStatuses.length)
         .describedAs("List should return 2 files")
         .isEqualTo(2);
     assertPendingJsonFile(fs, renameJson, fileStatuses, path, false);
@@ -271,7 +277,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
 
     FileStatus[] fileStatuses = fs.listStatus(path.getParent());
 
-    Assertions.assertThat(fileStatuses.length)
+    assertThat(fileStatuses.length)
         .describedAs("List should return 2 files")
         .isEqualTo(2);
     assertPendingJsonFile(fs, renameJson, fileStatuses, path, false);
@@ -297,7 +303,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
 
     FileStatus[] fileStatuses = fs.listStatus(path.getParent());
 
-    Assertions.assertThat(fileStatuses.length)
+    assertThat(fileStatuses.length)
         .describedAs("List should return 3 files")
         .isEqualTo(3);
     // Pending json file not present, no recovery take place, so source directory should exist.
@@ -315,7 +321,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
    */
   @Test
   public void testListCrashRecoveryWithPendingJsonDir() throws Exception {
-    try (AzureBlobFileSystem fs = Mockito.spy(this.getFileSystem())) {
+    try (AzureBlobFileSystem fs = spy(this.getFileSystem())) {
       assumeBlobServiceType();
       AbfsBlobClient client = (AbfsBlobClient) addSpyHooksOnClient(fs);
 
@@ -327,23 +333,23 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
       fs.create(new Path(path, "file2.txt"));
 
       AtomicInteger redoRenameCall = new AtomicInteger(0);
-      Mockito.doAnswer(answer -> {
+      doAnswer(answer -> {
         redoRenameCall.incrementAndGet();
         return answer.callRealMethod();
-      }).when(client).getRedoRenameAtomicity(Mockito.any(Path.class),
-          Mockito.anyInt(), Mockito.any(TracingContext.class));
+      }).when(client).getRedoRenameAtomicity(any(Path.class),
+          anyInt(), any(TracingContext.class));
 
       FileStatus[] fileStatuses = fs.listStatus(path.getParent());
 
-      Assertions.assertThat(fileStatuses.length)
+      assertThat(fileStatuses.length)
           .describedAs("List should return 3 files")
           .isEqualTo(3);
 
-      Assertions.assertThat(redoRenameCall.get())
+      assertThat(redoRenameCall.get())
           .describedAs("No redo rename call should be made")
           .isEqualTo(0);
 
-      Assertions.assertThat(
+      assertThat(
               Arrays.stream(fileStatuses)
                   .anyMatch(status -> renameJson.toUri().getPath().equals(status.getPath().toUri().getPath())))
           .describedAs("Directory with suffix -RenamePending.json should exist.")
@@ -384,19 +390,19 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
     fs.create(new Path(path, "file2.txt"));
 
     AtomicInteger redoRenameCall = new AtomicInteger(0);
-    Mockito.doAnswer(answer -> {
+    doAnswer(answer -> {
       redoRenameCall.incrementAndGet();
       return answer.callRealMethod();
-    }).when(client).getRedoRenameAtomicity(Mockito.any(Path.class),
-        Mockito.anyInt(), Mockito.any(TracingContext.class));
+    }).when(client).getRedoRenameAtomicity(any(Path.class),
+        anyInt(), any(TracingContext.class));
 
     FileStatus[] fileStatuses = fs.listStatus(path.getParent());
 
-    Assertions.assertThat(fileStatuses.length)
+    assertThat(fileStatuses.length)
         .describedAs("List should return 0 paths")
         .isEqualTo(0);
 
-    Assertions.assertThat(redoRenameCall.get())
+    assertThat(redoRenameCall.get())
         .describedAs("2 redo rename calls should be made")
         .isEqualTo(2);
     assertPathStatus(fs, path, false,
@@ -436,11 +442,11 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
     AbfsConfiguration conf = fs.getAbfsStore().getAbfsConfiguration();
 
     AtomicInteger redoRenameCall = new AtomicInteger(0);
-    Mockito.doAnswer(answer -> {
+    doAnswer(answer -> {
       redoRenameCall.incrementAndGet();
       return answer.callRealMethod();
-    }).when(client).getRedoRenameAtomicity(Mockito.any(Path.class),
-        Mockito.anyInt(), Mockito.any(TracingContext.class));
+    }).when(client).getRedoRenameAtomicity(any(Path.class),
+        anyInt(), any(TracingContext.class));
 
     TracingContext tracingContext = new TracingContext(
         conf.getClientCorrelationId(), fs.getFileSystemId(),
@@ -451,15 +457,15 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
             path.toUri().getPath(), true,
             tracingContext, null)).getErrorCode();
 
-    Assertions.assertThat(azureServiceErrorCode.getErrorCode())
+    assertThat(azureServiceErrorCode.getErrorCode())
         .describedAs("Path had to be recovered from atomic rename operation.")
         .isEqualTo(PATH_NOT_FOUND.getErrorCode());
 
-    Assertions.assertThat(redoRenameCall.get())
+    assertThat(redoRenameCall.get())
         .describedAs("There should be one redo rename call")
         .isEqualTo(1);
 
-    Assertions.assertThat(fs.exists(renameJson))
+    assertThat(fs.exists(renameJson))
         .describedAs("Rename Pending Json file should not exist.")
         .isFalse();
   }
@@ -495,32 +501,32 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
     fs.create(new Path(path, "file1.txt"));
     fs.create(new Path(path, "file2.txt"));
     AtomicInteger numberOfCopyBlobCalls = new AtomicInteger(0);
-    Mockito.doAnswer(copyBlob -> {
+    doAnswer(copyBlob -> {
           numberOfCopyBlobCalls.incrementAndGet();
           return copyBlob.callRealMethod();
         })
         .when(abfsBlobClient)
-        .copyBlob(Mockito.any(Path.class), Mockito.any(Path.class),
-            Mockito.nullable(String.class),
-            Mockito.any(TracingContext.class));
+        .copyBlob(any(Path.class), any(Path.class),
+            nullable(String.class),
+            any(TracingContext.class));
 
     AtomicInteger numberOfRedoRenameAtomicityCalls = new AtomicInteger(0);
-    Mockito.doAnswer(redoRenameAtomicity -> {
+    doAnswer(redoRenameAtomicity -> {
           numberOfRedoRenameAtomicityCalls.incrementAndGet();
           return redoRenameAtomicity.callRealMethod();
         })
         .when(abfsBlobClient)
-        .getRedoRenameAtomicity(Mockito.any(Path.class), Mockito.anyInt(),
-            Mockito.any(TracingContext.class));
+        .getRedoRenameAtomicity(any(Path.class), anyInt(),
+            any(TracingContext.class));
     // Call list status to trigger rename redo
     fs.listStatus(path.getParent());
-    Assertions.assertThat(numberOfRedoRenameAtomicityCalls.get())
+    assertThat(numberOfRedoRenameAtomicityCalls.get())
         .describedAs("There should be one call to getRedoRenameAtomicity")
         .isEqualTo(1);
-    Assertions.assertThat(numberOfCopyBlobCalls.get())
+    assertThat(numberOfCopyBlobCalls.get())
         .describedAs("There should be no copy blob call")
         .isEqualTo(0);
-    Assertions.assertThat(fs.exists(renameJson))
+    assertThat(fs.exists(renameJson))
         .describedAs("Rename Pending Json file should not exist.")
         .isFalse();
   }
@@ -544,7 +550,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
           fs.getAbfsStore().getClient().getPathStatus(src.toUri().getPath(), true,
               tracingContext, null);
         }).getErrorCode();
-    Assertions.assertThat(errorCode)
+    assertThat(errorCode)
         .describedAs("Path had to be recovered from atomic rename operation.")
         .isEqualTo(PATH_NOT_FOUND);
   }
@@ -564,7 +570,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
   private void renameCrashInBetween(AzureBlobFileSystem fs, Path src, Path dst,
       AbfsBlobClient client, AtomicInteger copyCall)
       throws Exception {
-    Mockito.doAnswer(copyRequest -> {
+    doAnswer(copyRequest -> {
       if (copyCall.get() == FAILED_CALL) {
         throw new AbfsRestOperationException(
             BLOB_ALREADY_EXISTS.getStatusCode(),
@@ -574,9 +580,9 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
       }
       copyCall.incrementAndGet();
       return copyRequest.callRealMethod();
-    }).when(client).copyBlob(Mockito.any(Path.class),
-        Mockito.any(Path.class), Mockito.nullable(String.class),
-        Mockito.any(TracingContext.class));
+    }).when(client).copyBlob(any(Path.class),
+        any(Path.class), nullable(String.class),
+        any(TracingContext.class));
     renameOperationWithRecovery(fs, src, dst, copyCall);
   }
 
@@ -601,10 +607,10 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
    * @return the spied AbfsClient for interaction verification
    */
   private AbfsClient addSpyHooksOnClient(final AzureBlobFileSystem fs) {
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-    Mockito.doReturn(store).when(fs).getAbfsStore();
-    AbfsClient client = Mockito.spy(store.getClient());
-    Mockito.doReturn(client).when(store).getClient();
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+    doReturn(store).when(fs).getAbfsStore();
+    AbfsClient client = spy(store.getClient());
+    doReturn(client).when(store).getClient();
     return client;
   }
 
@@ -648,7 +654,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
               path.toUri().getPath(), tracingContext,
               null, true)
           .getResult().getStatusCode();
-      Assertions.assertThat(actualStatus)
+      assertThat(actualStatus)
           .describedAs("%s should exists", description)
           .isEqualTo(HTTP_OK);
     } else {
@@ -657,7 +663,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
             client.getPathStatus(path.toUri().getPath(), true,
                 tracingContext, null);
           }).getErrorCode();
-      Assertions.assertThat(errorCode)
+      assertThat(errorCode)
           .describedAs("%s should not exists", description)
           .isEqualTo(BLOB_PATH_NOT_FOUND);
     }
@@ -672,12 +678,12 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
    */
   private AzureBlobFileSystem createJsonFile(Path path, Path renameJson)
       throws IOException {
-    final AzureBlobFileSystem fs = Mockito.spy(this.getFileSystem());
+    final AzureBlobFileSystem fs = spy(this.getFileSystem());
     assumeBlobServiceType();
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-    Mockito.doReturn(store).when(fs).getAbfsStore();
-    AbfsClient client = Mockito.spy(store.getClient());
-    Mockito.doReturn(client).when(store).getClient();
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+    doReturn(store).when(fs).getAbfsStore();
+    AbfsClient client = spy(store.getClient());
+    doReturn(client).when(store).getClient();
 
     fs.setWorkingDirectory(new Path(ROOT_PATH));
     fs.create(new Path(path, "file.txt"));
@@ -690,7 +696,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
         fileStatus.getEtag(), client)
         .preRename();
 
-    Assertions.assertThat(fs.exists(renameJson))
+    assertThat(fs.exists(renameJson))
         .describedAs("Rename Pending Json file should exist.")
         .isTrue();
 
@@ -708,12 +714,12 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
    */
   private void renameOperationWithRecovery(AzureBlobFileSystem fs, Path src,
       Path dst, AtomicInteger countCall) throws Exception {
-    Assertions.assertThat(fs.rename(src, dst))
+    assertThat(fs.rename(src, dst))
         .describedAs("Rename should crash in between.")
         .isFalse();
 
     // Validate copy operation count
-    Assertions.assertThat(countCall.get())
+    assertThat(countCall.get())
         .describedAs("Operation count should be less than 10.")
         .isLessThan(TOTAL_FILES);
 
@@ -724,7 +730,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
     countCall.set(0);
     triggerRenameRecovery(fs, src);
 
-    Assertions.assertThat(countCall.get())
+    assertThat(countCall.get())
         .describedAs("Operation count should be greater than 0.")
         .isGreaterThan(0);
 
@@ -745,11 +751,11 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
   private void assertPendingJsonFile(AzureBlobFileSystem fs,
       Path renameJson, FileStatus[] fileStatuses,
       Path srcPath, boolean isSrcPathExist) throws Exception {
-    Assertions.assertThat(fs.exists(renameJson))
+    assertThat(fs.exists(renameJson))
         .describedAs("Rename Pending Json file should not exist.")
         .isFalse();
 
-    Assertions.assertThat(
+    assertThat(
             Arrays.stream(fileStatuses)
                 .anyMatch(status ->
                     renameJson.toUri().getPath()
@@ -758,7 +764,7 @@ public class ITestAzureBlobFileSystemRenameRecovery extends
             "List status should not contains any file with suffix -RenamePending.json.")
         .isFalse();
 
-    Assertions.assertThat(
+    assertThat(
             Arrays.stream(fileStatuses)
                 .anyMatch(status ->
                     srcPath.toUri().getPath()

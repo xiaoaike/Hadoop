@@ -20,8 +20,7 @@ package org.apache.hadoop.fs.azurebfs;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 
-import org.junit.Assume;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,6 +36,7 @@ import static org.apache.hadoop.fs.contract.ContractTestUtils.assertDeleted;
 import static org.apache.hadoop.fs.contract.ContractTestUtils.assertIsDirectory;
 import static org.apache.hadoop.fs.contract.ContractTestUtils.assertMkdirs;
 import static org.apache.hadoop.fs.contract.ContractTestUtils.assertPathExists;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 /**
  * Test compatibility between ABFS client and WASB client.
@@ -50,7 +50,7 @@ public class ITestWasbAbfsCompatibility extends AbstractAbfsIntegrationTest {
       LoggerFactory.getLogger(ITestWasbAbfsCompatibility.class);
 
   public ITestWasbAbfsCompatibility() throws Exception {
-    Assume.assumeFalse("Emulator is not supported", isIPAddress());
+    assumeFalse(isIPAddress(), "Emulator is not supported");
   }
 
   @Test
@@ -58,9 +58,9 @@ public class ITestWasbAbfsCompatibility extends AbstractAbfsIntegrationTest {
     // crate file using abfs
     AzureBlobFileSystem fs = getFileSystem();
     // test only valid for non-namespace enabled account
-    Assume.assumeFalse("Namespace enabled account does not support this test,",
-        getIsNamespaceEnabled(fs));
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+    assumeFalse(getIsNamespaceEnabled(fs),
+        "Namespace enabled account does not support this test,");
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
 
     NativeAzureFileSystem wasb = getWasbFileSystem();
 
@@ -95,9 +95,9 @@ public class ITestWasbAbfsCompatibility extends AbstractAbfsIntegrationTest {
 
     AzureBlobFileSystem abfs = getFileSystem();
     // test only valid for non-namespace enabled account
-    Assume.assumeFalse("Namespace enabled account does not support this test",
-        getIsNamespaceEnabled(abfs));
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+    assumeFalse(getIsNamespaceEnabled(abfs),
+        "Namespace enabled account does not support this test");
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
 
     NativeAzureFileSystem wasb = getWasbFileSystem();
 
@@ -109,7 +109,7 @@ public class ITestWasbAbfsCompatibility extends AbstractAbfsIntegrationTest {
       final FileSystem readFs = readFileWithAbfs[i] ? abfs : wasb;
       if (createFs == abfs && readFs == wasb) {
         //Since flush changes the md5Hash value, md5 returned by GetBlobProperties will not match the one returned by GetBlob.
-        Assume.assumeFalse(getIngressServiceType() == AbfsServiceType.BLOB);
+        assumeFalse(getIngressServiceType() == AbfsServiceType.BLOB);
       }
 
       // Write
@@ -124,8 +124,7 @@ public class ITestWasbAbfsCompatibility extends AbstractAbfsIntegrationTest {
 
       try(BufferedReader br =new BufferedReader(new InputStreamReader(readFs.open(path)))) {
         String line = br.readLine();
-        assertEquals("Wrong text from " + readFs,
-            TEST_CONTEXT, line);
+        assertEquals(TEST_CONTEXT, line, "Wrong text from " + readFs);
       }
 
       // Remove file
@@ -140,8 +139,8 @@ public class ITestWasbAbfsCompatibility extends AbstractAbfsIntegrationTest {
 
     AzureBlobFileSystem abfs = getFileSystem();
     // test only valid for non-namespace enabled account
-    Assume.assumeFalse("Namespace enabled account does not support this test",
-        getIsNamespaceEnabled(abfs));
+    assumeFalse(getIsNamespaceEnabled(abfs),
+        "Namespace enabled account does not support this test");
 
     NativeAzureFileSystem wasb = getWasbFileSystem();
 
@@ -176,8 +175,8 @@ public class ITestWasbAbfsCompatibility extends AbstractAbfsIntegrationTest {
     //create folders
     AzureBlobFileSystem abfs = getFileSystem();
     // test only valid for non-namespace enabled account
-    Assume.assumeFalse("Namespace enabled account does not support this test",
-        getIsNamespaceEnabled(abfs));
+    assumeFalse(getIsNamespaceEnabled(abfs),
+        "Namespace enabled account does not support this test");
 
     NativeAzureFileSystem wasb = getWasbFileSystem();
 

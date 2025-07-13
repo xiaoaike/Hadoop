@@ -20,8 +20,7 @@ package org.apache.hadoop.fs.azurebfs;
 
 import java.io.IOException;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.azurebfs.constants.AbfsServiceType;
@@ -40,6 +39,7 @@ import static org.apache.hadoop.fs.azurebfs.constants.ConfigurationKeys.accountP
 import static org.apache.hadoop.fs.azurebfs.constants.TestConfigurationKeys.FS_AZURE_ABFS_ACCOUNT_NAME;
 import static org.apache.hadoop.fs.azurebfs.constants.TestConfigurationKeys.FS_AZURE_TEST_NAMESPACE_ENABLED_ACCOUNT;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Verify the AbfsRestOperationException error message format.
@@ -64,35 +64,35 @@ public class ITestAbfsRestOperationException extends AbstractAbfsIntegrationTest
       String[] errorFields = errorMessage.split(",");
 
       // Expected Fields are: Message, StatusCode, Method, URL, ActivityId(rId)
-      Assertions.assertThat(errorFields)
+      assertThat(errorFields)
           .describedAs(
               "Number of Fields in exception message are not as expected")
           .hasSize(5);
       // Check status message, status code, HTTP Request Type and URL.
       if (getAbfsServiceType() == AbfsServiceType.BLOB) {
-        Assertions.assertThat(errorFields[0].trim())
+        assertThat(errorFields[0].trim())
             .describedAs("Error Message Field in exception message is wrong")
             .contains(
                 "Operation failed: \"The specified blob does not exist.\"");
       } else {
-        Assertions.assertThat(errorFields[0].trim())
+        assertThat(errorFields[0].trim())
             .describedAs("Error Message Field in exception message is wrong")
             .isEqualTo(
                 "Operation failed: \"The specified path does not exist.\"");
       }
-      Assertions.assertThat(errorFields[1].trim())
+      assertThat(errorFields[1].trim())
           .describedAs("Status Code Field in exception message "
               + "should be \"404\"")
           .isEqualTo("404");
-      Assertions.assertThat(errorFields[2].trim())
+      assertThat(errorFields[2].trim())
           .describedAs("Http Rest Method Field in exception message "
               + "should be \"HEAD\"")
           .isEqualTo("HEAD");
-      Assertions.assertThat(errorFields[3].trim())
+      assertThat(errorFields[3].trim())
           .describedAs("Url Field in exception message"
               + " should start with \"http\"")
           .startsWith("http");
-      Assertions.assertThat(errorFields[4].trim())
+      assertThat(errorFields[4].trim())
           .describedAs("ActivityId Field in exception message "
               + "should start with \"rId:\"")
           .startsWith("rId:");
@@ -106,76 +106,76 @@ public class ITestAbfsRestOperationException extends AbstractAbfsIntegrationTest
       if (getAbfsServiceType() == AbfsServiceType.DFS) {
         // verify its format
         // Expected Fields are: Message, StatusCode, Method, URL, ActivityId(rId), StorageErrorCode, StorageErrorMessage.
-        Assertions.assertThat(errorFields)
+        assertThat(errorFields)
             .describedAs(
                 "Number of Fields in exception message are not as expected")
             .hasSize(7);
-        Assertions.assertThat(errorFields[0].trim())
+        assertThat(errorFields[0].trim())
             .describedAs("Error Message Field in exception message is wrong")
             .isEqualTo(
                 "Operation failed: \"The specified path does not exist.\"");
-        Assertions.assertThat(errorFields[1].trim())
+        assertThat(errorFields[1].trim())
             .describedAs("Status Code Field in exception message"
                 + " should be \"404\"")
             .isEqualTo("404");
-        Assertions.assertThat(errorFields[2].trim())
+        assertThat(errorFields[2].trim())
             .describedAs("Http Rest Method Field in exception message"
                 + " should be \"GET\"")
             .isEqualTo("GET");
-        Assertions.assertThat(errorFields[3].trim())
+        assertThat(errorFields[3].trim())
             .describedAs("Url Field in exception message"
                 + " should start with \"http\"")
             .startsWith("http");
-        Assertions.assertThat(errorFields[4].trim())
+        assertThat(errorFields[4].trim())
             .describedAs("ActivityId Field in exception message"
                 + " should start with \"rId:\"")
             .startsWith("rId:");
         // Check storage error code and storage error message.
-        Assertions.assertThat(errorFields[5].trim())
+        assertThat(errorFields[5].trim())
             .describedAs("StorageErrorCode Field in exception message"
                 + " should be \"PathNotFound\"")
             .isEqualTo("PathNotFound");
-        Assertions.assertThat(errorFields[6].trim())
+        assertThat(errorFields[6].trim())
             .describedAs("StorageErrorMessage Field in exception message"
                 + " should contain \"RequestId\"")
             .contains("RequestId");
-        Assertions.assertThat(errorFields[6].trim())
+        assertThat(errorFields[6].trim())
             .describedAs("StorageErrorMessage Field in exception message"
                 + " should contain \"Time\"")
             .contains("Time");
       } else {
         // Expected Fields are: Message, StatusCode, Method, URL, ActivityId(rId)
-        Assertions.assertThat(errorFields)
+        assertThat(errorFields)
             .describedAs(
                 "Number of Fields in exception message are not as expected")
             .hasSize(5);
         // Check status message, status code, HTTP Request Type and URL.
         if (getAbfsStore(fs).getAbfsConfiguration().enableAbfsListIterator()) {
-          Assertions.assertThat(errorFields[0].trim())
+          assertThat(errorFields[0].trim())
               .describedAs(
                   "Error Message Field in exception message is wrong")
               .contains(
                   "Operation failed: \"The specified container does not exist.\"");
         } else {
-          Assertions.assertThat(errorFields[0].trim())
+          assertThat(errorFields[0].trim())
               .describedAs(
                   "Error Message Field in exception message is wrong")
               .contains(
                   "Operation failed: \"The specified blob does not exist.\"");
         }
-        Assertions.assertThat(errorFields[1].trim())
+        assertThat(errorFields[1].trim())
             .describedAs("Status Code Field in exception message "
                 + "should be \"404\"")
             .isEqualTo("404");
-        Assertions.assertThat(errorFields[2].trim())
+        assertThat(errorFields[2].trim())
             .describedAs("Http Rest Method Field in exception message "
                 + "should be \"HEAD\"")
             .isEqualTo("HEAD");
-        Assertions.assertThat(errorFields[3].trim())
+        assertThat(errorFields[3].trim())
             .describedAs("Url Field in exception message"
                 + " should start with \"http\"")
             .startsWith("http");
-        Assertions.assertThat(errorFields[4].trim())
+        assertThat(errorFields[4].trim())
             .describedAs("ActivityId Field in exception message "
                 + "should start with \"rId:\"")
             .startsWith("rId:");
@@ -206,7 +206,7 @@ public class ITestAbfsRestOperationException extends AbstractAbfsIntegrationTest
               });
 
       // Number of retries done should be as configured
-      Assertions.assertThat(retryTestTokenProvider.getRetryCount())
+      assertThat(retryTestTokenProvider.getRetryCount())
               .describedAs("Number of token fetch retries done does not "
                       + "match with fs.azure.custom.token.fetch.retry.count configured")
               .isEqualTo(numOfRetries);
@@ -222,12 +222,12 @@ public class ITestAbfsRestOperationException extends AbstractAbfsIntegrationTest
     });
 
     String errorDesc = "Should throw RestOp exception on AAD failure";
-    Assertions.assertThat(e.getStatusCode())
+    assertThat(e.getStatusCode())
         .describedAs("Incorrect status code: " + errorDesc).isEqualTo(-1);
-    Assertions.assertThat(e.getErrorCode())
+    assertThat(e.getErrorCode())
         .describedAs("Incorrect error code: " + errorDesc)
         .isEqualTo(AzureServiceErrorCode.UNKNOWN);
-    Assertions.assertThat(e.getErrorMessage())
+    assertThat(e.getErrorMessage())
         .describedAs("Incorrect error message: " + errorDesc)
         .contains("Auth failure: ");
   }

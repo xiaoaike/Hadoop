@@ -22,9 +22,7 @@ package org.apache.hadoop.fs.azurebfs;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.Path;
@@ -37,8 +35,13 @@ import static org.apache.hadoop.fs.azurebfs.ITestAzureBlobFileSystemListStatus.m
 import static org.apache.hadoop.fs.azurebfs.ITestAzureBlobFileSystemListStatus.mockIngressClientHandler;
 import static org.apache.hadoop.fs.contract.ContractTestUtils.assertPathExists;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * Test FileStatus.
@@ -63,7 +66,7 @@ public class ITestAzureBlobFileSystemFileStatus extends
 
     Path root = new Path("/");
     FileStatus[] rootls = fs.listStatus(root);
-    assertEquals("root listing", 0, rootls.length);
+    assertEquals(0, rootls.length, "root listing");
   }
 
   @Test
@@ -82,23 +85,23 @@ public class ITestAzureBlobFileSystemFileStatus extends
     String errorInStatus = "error in " + fileStatus + " from " + fs;
 
     if (!getIsNamespaceEnabled(fs)) {
-      assertEquals(errorInStatus + ": owner",
-              fs.getOwnerUser(), fileStatus.getOwner());
-      assertEquals(errorInStatus + ": group",
-              fs.getOwnerUserPrimaryGroup(), fileStatus.getGroup());
+      assertEquals(fs.getOwnerUser(),
+          fileStatus.getOwner(), errorInStatus + ": owner");
+      assertEquals(fs.getOwnerUserPrimaryGroup(),
+          fileStatus.getGroup(), errorInStatus + ": group");
       assertEquals(new FsPermission(FULL_PERMISSION), fileStatus.getPermission());
     } else {
       // When running with namespace enabled account,
       // the owner and group info retrieved from server will be digit ids.
       // hence skip the owner and group validation
       if (isDir) {
-        assertEquals(errorInStatus + ": permission",
-                new FsPermission(DEFAULT_DIR_PERMISSION_VALUE), fileStatus.getPermission());
-        assertTrue(errorInStatus + "not a directory", fileStatus.isDirectory());
+        assertEquals(new FsPermission(DEFAULT_DIR_PERMISSION_VALUE), fileStatus.getPermission(),
+            errorInStatus + ": permission");
+        assertTrue(fileStatus.isDirectory(), errorInStatus + "not a directory");
       } else {
-        assertEquals(errorInStatus + ": permission",
-                new FsPermission(DEFAULT_FILE_PERMISSION_VALUE), fileStatus.getPermission());
-        assertTrue(errorInStatus + "not a file", fileStatus.isFile());
+        assertEquals(new FsPermission(DEFAULT_FILE_PERMISSION_VALUE), fileStatus.getPermission(),
+            errorInStatus + ": permission");
+        assertTrue(fileStatus.isFile(), errorInStatus + "not a file");
       }
     }
     assertPathDns(fileStatus.getPath());
@@ -153,10 +156,10 @@ public class ITestAzureBlobFileSystemFileStatus extends
     long createEndTime = System.currentTimeMillis();
     FileStatus fStat = fs.getFileStatus(testFilePath);
     long lastModifiedTime = fStat.getModificationTime();
-    assertTrue("lastModifiedTime should be after minCreateStartTime",
-        minCreateStartTime < lastModifiedTime);
-    assertTrue("lastModifiedTime should be before createEndTime",
-        createEndTime > lastModifiedTime);
+    assertTrue(minCreateStartTime < lastModifiedTime,
+        "lastModifiedTime should be after minCreateStartTime");
+    assertTrue(createEndTime > lastModifiedTime,
+        "lastModifiedTime should be before createEndTime");
   }
 
   /**
@@ -247,19 +250,19 @@ public class ITestAzureBlobFileSystemFileStatus extends
   @Test
   public void testListStatusIsCalledForImplicitPathOnBlobEndpoint() throws Exception {
     assumeBlobServiceType();
-    AzureBlobFileSystem fs = Mockito.spy(getFileSystem());
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-    Mockito.doReturn(store).when(fs).getAbfsStore();
-    AbfsBlobClient abfsClient = Mockito.spy(store.getClientHandler().getBlobClient());
-    Mockito.doReturn(abfsClient).when(store).getClient();
+    AzureBlobFileSystem fs = spy(getFileSystem());
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+    doReturn(store).when(fs).getAbfsStore();
+    AbfsBlobClient abfsClient = spy(store.getClientHandler().getBlobClient());
+    doReturn(abfsClient).when(store).getClient();
 
     Path implicitPath = path("implicitDir");
     createAzCopyFolder(implicitPath);
 
     fs.getFileStatus(implicitPath);
 
-    Mockito.verify(abfsClient, Mockito.times(1)).getPathStatus(any(), eq(false), any(), any());
-    Mockito.verify(abfsClient, Mockito.times(1)).listPath(any(), eq(false), eq(1), any(), any(), any());
+    verify(abfsClient, times(1)).getPathStatus(any(), eq(false), any(), any());
+    verify(abfsClient, times(1)).listPath(any(), eq(false), eq(1), any(), any(), any());
   }
 
   /**
@@ -268,12 +271,12 @@ public class ITestAzureBlobFileSystemFileStatus extends
    * @param isDir
    */
   private void verifyFileStatus(FileStatus fileStatus, boolean isDir) {
-    Assertions.assertThat(fileStatus).isNotNull();
+    assertThat(fileStatus).isNotNull();
     if (isDir) {
-      Assertions.assertThat(fileStatus.getLen()).isEqualTo(0);
-      Assertions.assertThat(fileStatus.isDirectory()).isTrue();
+      assertThat(fileStatus.getLen()).isEqualTo(0);
+      assertThat(fileStatus.isDirectory()).isTrue();
     } else {
-      Assertions.assertThat(fileStatus.isFile()).isTrue();
+      assertThat(fileStatus.isFile()).isTrue();
     }
     assertPathDns(fileStatus.getPath());
   }
@@ -284,8 +287,8 @@ public class ITestAzureBlobFileSystemFileStatus extends
    * @param key
    */
   private void verifyFileNotFound(FileNotFoundException ex, String key) {
-    Assertions.assertThat(ex).isNotNull();
-    Assertions.assertThat(ex.getMessage()).contains(key);
+    assertThat(ex).isNotNull();
+    assertThat(ex.getMessage()).contains(key);
   }
 
   /**
@@ -293,7 +296,7 @@ public class ITestAzureBlobFileSystemFileStatus extends
    * verifying the correct header and directory state.
    */
   private void testIsDirectory(boolean expected, String... configName) throws Exception {
-    try (AzureBlobFileSystem fs = Mockito.spy(getFileSystem())) {
+    try (AzureBlobFileSystem fs = spy(getFileSystem())) {
       assumeBlobServiceType();
       AbfsBlobClient abfsBlobClient = mockIngressClientHandler(fs);
       // Mock the operation to modify the headers
@@ -311,12 +314,12 @@ public class ITestAzureBlobFileSystemFileStatus extends
           true, getTestTracingContext(fs, true),
           null).getResult();
 
-      Assertions.assertThat(abfsBlobClient.checkIsDir(op))
+      assertThat(abfsBlobClient.checkIsDir(op))
           .describedAs("Directory should be marked as " + expected)
           .isEqualTo(expected);
 
       // Verify the header and directory state
-      Assertions.assertThat(fileStatus.isDirectory())
+      assertThat(fileStatus.isDirectory())
           .describedAs("Expected directory state: " + expected)
           .isEqualTo(expected);
 

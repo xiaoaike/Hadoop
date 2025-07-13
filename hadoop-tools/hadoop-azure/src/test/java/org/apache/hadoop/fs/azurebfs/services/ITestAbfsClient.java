@@ -29,13 +29,6 @@ import java.util.List;
 import java.util.Random;
 import java.util.regex.Pattern;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Assume;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-import org.mockito.Mockito;
-
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
@@ -58,6 +51,8 @@ import org.apache.hadoop.fs.azurebfs.utils.TracingHeaderFormat;
 import org.apache.hadoop.security.ssl.DelegatingSSLSocketFactory;
 import org.apache.hadoop.test.ReflectionUtils;
 import org.apache.http.HttpResponse;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static java.net.HttpURLConnection.HTTP_NOT_FOUND;
 import static org.apache.hadoop.fs.azurebfs.ITestAzureBlobFileSystemListStatus.TEST_CONTINUATION_TOKEN;
@@ -75,10 +70,20 @@ import static org.apache.hadoop.fs.azurebfs.constants.TestConfigurationKeys.FS_A
 import static org.apache.hadoop.fs.azurebfs.constants.HttpOperationType.APACHE_HTTP_CLIENT;
 import static org.apache.hadoop.fs.azurebfs.constants.HttpOperationType.JDK_HTTP_URL_CONNECTION;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.anyInt;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import static org.apache.hadoop.fs.azurebfs.constants.AbfsHttpConstants.APN_VERSION;
@@ -101,7 +106,6 @@ import static org.apache.hadoop.fs.azurebfs.constants.TestConfigurationKeys.TEST
  * Test useragent of abfs client.
  *
  */
-@RunWith(Parameterized.class)
 public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
 
   private static final String ACCOUNT_NAME = "bogusAccountName.dfs.core.windows.net";
@@ -116,10 +120,8 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
 
   private final Pattern userAgentStringPattern;
 
-  @Parameterized.Parameter
   public HttpOperationType httpOperationType;
 
-  @Parameterized.Parameters(name = "{0}")
   public static Iterable<Object[]> params() {
     return Arrays.asList(new Object[][]{
         {HttpOperationType.JDK_HTTP_URL_CONNECTION},
@@ -164,7 +166,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
 
   private String getUserAgentString(AbfsConfiguration config,
       boolean includeSSLProvider) throws IOException, URISyntaxException {
-    AbfsCounters abfsCounters = Mockito.spy(new AbfsCountersImpl(new URI("abcd")));
+    AbfsCounters abfsCounters = spy(new AbfsCountersImpl(new URI("abcd")));
     AbfsClientContext abfsClientContext = new AbfsClientContextBuilder().withAbfsCounters(abfsCounters).build();
     AbfsClient client;
     if (AbfsServiceType.DFS.equals(config.getFsConfiguredServiceType())) {
@@ -182,9 +184,11 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     return client.initializeUserAgent(config, sslProviderName);
   }
 
-  @Test
-  public void verifyBasicInfo() throws Exception {
-    Assume.assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void verifyBasicInfo(HttpOperationType pHttpOperationType) throws Exception {
+    this.httpOperationType = pHttpOperationType;
+    assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
     final Configuration configuration = new Configuration();
     configuration.addResource(TEST_CONFIGURATION_FILE_NAME);
     AbfsConfiguration abfsConfiguration = new AbfsConfiguration(configuration,
@@ -193,7 +197,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
   }
 
   private void verifyBasicInfo(String userAgentStr) {
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
         .describedAs("User-Agent string [" + userAgentStr
             + "] should be of the pattern: " + this.userAgentStringPattern.pattern())
         .matches(this.userAgentStringPattern)
@@ -211,10 +215,12 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
         .contains(System.getProperty(OS_ARCH));
   }
 
-  @Test
-  public void verifyUserAgentPrefix()
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void verifyUserAgentPrefix(HttpOperationType pHttpOperationType)
       throws IOException, IllegalAccessException, URISyntaxException {
-    Assume.assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
+    this.httpOperationType = pHttpOperationType;
+    assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
     final Configuration configuration = new Configuration();
     configuration.addResource(TEST_CONFIGURATION_FILE_NAME);
     configuration.set(ConfigurationKeys.FS_AZURE_USER_AGENT_PREFIX_KEY, FS_AZURE_USER_AGENT_PREFIX);
@@ -223,7 +229,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     String userAgentStr = getUserAgentString(abfsConfiguration, false);
 
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
       .describedAs("User-Agent string should contain " + FS_AZURE_USER_AGENT_PREFIX)
       .contains(FS_AZURE_USER_AGENT_PREFIX);
 
@@ -233,7 +239,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     userAgentStr = getUserAgentString(abfsConfiguration, false);
 
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
       .describedAs("User-Agent string should not contain " + FS_AZURE_USER_AGENT_PREFIX)
       .doesNotContain(FS_AZURE_USER_AGENT_PREFIX);
   }
@@ -246,10 +252,12 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
    * "Expect: 100-continue" header is enabled or disabled in the configuration.
    *
    */
-  @Test
-  public void verifyUserAgentExpectHeader()
-          throws IOException, IllegalAccessException, URISyntaxException {
-    Assume.assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void verifyUserAgentExpectHeader(HttpOperationType pHttpOperationType)
+      throws IOException, IllegalAccessException, URISyntaxException {
+    this.httpOperationType = pHttpOperationType;
+    assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
     final Configuration configuration = new Configuration();
     configuration.addResource(TEST_CONFIGURATION_FILE_NAME);
     configuration.set(ConfigurationKeys.FS_AZURE_USER_AGENT_PREFIX_KEY, FS_AZURE_USER_AGENT_PREFIX);
@@ -259,7 +267,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     String userAgentStr = getUserAgentString(abfsConfiguration, false);
 
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
             .describedAs("User-Agent string should contain " + HUNDRED_CONTINUE_USER_AGENT)
             .contains(HUNDRED_CONTINUE_USER_AGENT);
 
@@ -269,14 +277,17 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     userAgentStr = getUserAgentString(abfsConfiguration, false);
 
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
             .describedAs("User-Agent string should not contain " + HUNDRED_CONTINUE_USER_AGENT)
             .doesNotContain(HUNDRED_CONTINUE_USER_AGENT);
   }
 
-  @Test
-  public void verifyUserAgentWithoutSSLProvider() throws Exception {
-    Assume.assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void verifyUserAgentWithoutSSLProvider(
+      HttpOperationType pHttpOperationType) throws Exception {
+    this.httpOperationType = pHttpOperationType;
+    assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
     final Configuration configuration = new Configuration();
     configuration.addResource(TEST_CONFIGURATION_FILE_NAME);
     configuration.set(ConfigurationKeys.FS_AZURE_SSL_CHANNEL_MODE_KEY,
@@ -286,21 +297,24 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     String userAgentStr = getUserAgentString(abfsConfiguration, true);
 
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
       .describedAs("User-Agent string should contain sslProvider")
       .contains(DelegatingSSLSocketFactory.getDefaultFactory().getProviderName());
 
     userAgentStr = getUserAgentString(abfsConfiguration, false);
 
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
       .describedAs("User-Agent string should not contain sslProvider")
       .doesNotContain(DelegatingSSLSocketFactory.getDefaultFactory().getProviderName());
   }
 
-  @Test
-  public void verifyUserAgentClusterName() throws Exception {
-    Assume.assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void verifyUserAgentClusterName(
+      HttpOperationType pHttpOperationType) throws Exception {
+    this.httpOperationType = pHttpOperationType;
+    assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
     final String clusterName = "testClusterName";
     final Configuration configuration = new Configuration();
     configuration.addResource(TEST_CONFIGURATION_FILE_NAME);
@@ -310,7 +324,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     String userAgentStr = getUserAgentString(abfsConfiguration, false);
 
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
       .describedAs("User-Agent string should contain cluster name")
       .contains(clusterName);
 
@@ -320,16 +334,19 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     userAgentStr = getUserAgentString(abfsConfiguration, false);
 
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
       .describedAs("User-Agent string should not contain cluster name")
       .doesNotContain(clusterName)
       .describedAs("User-Agent string should contain UNKNOWN as cluster name config is absent")
       .contains(DEFAULT_VALUE_UNKNOWN);
   }
 
-  @Test
-  public void verifyUserAgentClusterType() throws Exception {
-    Assume.assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void verifyUserAgentClusterType(HttpOperationType pHttpOperationType)
+      throws Exception {
+    this.httpOperationType = pHttpOperationType;
+    assumeTrue(JDK_HTTP_URL_CONNECTION == httpOperationType);
     final String clusterType = "testClusterType";
     final Configuration configuration = new Configuration();
     configuration.addResource(TEST_CONFIGURATION_FILE_NAME);
@@ -339,7 +356,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     String userAgentStr = getUserAgentString(abfsConfiguration, false);
 
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
       .describedAs("User-Agent string should contain cluster type")
       .contains(clusterType);
 
@@ -349,16 +366,18 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     userAgentStr = getUserAgentString(abfsConfiguration, false);
 
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
       .describedAs("User-Agent string should not contain cluster type")
       .doesNotContain(clusterType)
       .describedAs("User-Agent string should contain UNKNOWN as cluster type config is absent")
       .contains(DEFAULT_VALUE_UNKNOWN);
   }
 
-  @Test
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
   // Test to verify the unique identifier in user agent string for FNS-Blob accounts
-  public void verifyUserAgentForFNSBlob() throws Exception {
+  public void verifyUserAgentForFNSBlob(HttpOperationType pHttpOperationType) throws Exception {
+    this.httpOperationType = pHttpOperationType;
     assumeHnsDisabled();
     assumeBlobServiceType();
     final AzureBlobFileSystem fs = getFileSystem();
@@ -367,17 +386,19 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
 
     String userAgentStr = getUserAgentString(configuration, false);
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
         .describedAs(
             "User-Agent string for FNS accounts on Blob endpoint should contain "
                 + FNS_BLOB_USER_AGENT_IDENTIFIER)
         .contains(FNS_BLOB_USER_AGENT_IDENTIFIER);
   }
 
-  @Test
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
   // Test to verify that the user agent string for non-FNS-Blob accounts
   // does not contain the FNS identifier.
-  public void verifyUserAgentForDFS() throws Exception {
+  public void verifyUserAgentForDFS(HttpOperationType pHttpOperationType) throws Exception {
+    this.httpOperationType = pHttpOperationType;
     assumeDfsServiceType();
     final AzureBlobFileSystem fs = getFileSystem();
     final AbfsConfiguration configuration = fs.getAbfsStore()
@@ -385,7 +406,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
 
     String userAgentStr = getUserAgentString(configuration, false);
     verifyBasicInfo(userAgentStr);
-    Assertions.assertThat(userAgentStr)
+    assertThat(userAgentStr)
         .describedAs(
             "User-Agent string for non-FNS-Blob accounts should not contain"
                 + FNS_BLOB_USER_AGENT_IDENTIFIER)
@@ -401,7 +422,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     AbfsPerfTracker tracker = new AbfsPerfTracker("test",
         abfsConfig.getAccountName(),
         abfsConfig);
-    AbfsCounters abfsCounters = Mockito.spy(new AbfsCountersImpl(new URI("abcd")));
+    AbfsCounters abfsCounters = spy(new AbfsCountersImpl(new URI("abcd")));
 
     AbfsClientContext abfsClientContext =
         new AbfsClientContextBuilder().withAbfsPerfTracker(tracker)
@@ -456,7 +477,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     AbfsPerfTracker tracker = new AbfsPerfTracker("test",
         abfsConfig.getAccountName(),
         abfsConfig);
-    AbfsCounters abfsCounters = Mockito.spy(new AbfsCountersImpl(new URI("abcd")));
+    AbfsCounters abfsCounters = spy(new AbfsCountersImpl(new URI("abcd")));
 
     AbfsClientContext abfsClientContext =
         new AbfsClientContextBuilder().withAbfsPerfTracker(tracker)
@@ -487,7 +508,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
       AbfsConfiguration abfsConfig) throws Exception {
     AuthType currentAuthType = abfsConfig.getAuthType(
         abfsConfig.getAccountName());
-    AbfsCounters abfsCounters = Mockito.spy(new AbfsCountersImpl(new URI("abcd")));
+    AbfsCounters abfsCounters = spy(new AbfsCountersImpl(new URI("abcd")));
 
     org.junit.Assume.assumeTrue(
         (currentAuthType == AuthType.SharedKey)
@@ -524,7 +545,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
             abfsConfig.getAccountName().substring(0,
                 abfsConfig.getAccountName().indexOf(DOT)), abfsConfig));
     when(client.getAbfsCounters()).thenReturn(abfsCounters);
-    Mockito.doReturn(baseAbfsClientInstance.getAbfsApacheHttpClient()).when(client).getAbfsApacheHttpClient();
+    doReturn(baseAbfsClientInstance.getAbfsApacheHttpClient()).when(client).getAbfsApacheHttpClient();
 
     // override baseurl
     ReflectionUtils.setFinalField(AbfsClient.class, client, "abfsConfiguration", abfsConfig);
@@ -629,8 +650,10 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
    * with 4xx kind of error.
    * @throws Exception
    */
-  @Test
-  public void testExpectHundredContinue() throws Exception {
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void testExpectHundredContinue(HttpOperationType pHttpOperationType) throws Exception {
+    this.httpOperationType = pHttpOperationType;
     // Get the filesystem.
     final AzureBlobFileSystem fs = getFileSystem(getRawConfiguration());
 
@@ -649,7 +672,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
         REDUCED_RETRY_COUNT, REDUCED_BACKOFF_INTERVAL);
 
     // Gets the client.
-    AbfsClient testClient = Mockito.spy(
+    AbfsClient testClient = spy(
         ITestAbfsClient.createTestClientFromCurrentContext(
             abfsClient,
             abfsConfig));
@@ -688,7 +711,7 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     URL url = testClient.createRequestUrl(finalTestPath, abfsUriQueryBuilder.toString());
 
     // Create a mock of the AbfsRestOperation to set the urlConnection in the corresponding httpOperation.
-    AbfsRestOperation op = Mockito.spy(new AbfsRestOperation(
+    AbfsRestOperation op = spy(new AbfsRestOperation(
         AbfsRestOperationType.Append,
         testClient,
         HTTP_METHOD_PUT,
@@ -697,43 +720,42 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
         appendRequestParameters.getoffset(),
         appendRequestParameters.getLength(), null, abfsConfig));
 
-    Mockito.doAnswer(answer -> {
-      AbfsHttpOperation httpOperation = Mockito.spy((AbfsHttpOperation) answer.callRealMethod());
+    doAnswer(answer -> {
+      AbfsHttpOperation httpOperation = spy((AbfsHttpOperation) answer.callRealMethod());
       // Sets the expect request property if expect header is enabled.
       if (appendRequestParameters.isExpectHeaderEnabled()) {
-        Mockito.doReturn(HUNDRED_CONTINUE).when(httpOperation)
+        doReturn(HUNDRED_CONTINUE).when(httpOperation)
             .getConnProperty(EXPECT);
       }
-      Mockito.doNothing().when(httpOperation).setRequestProperty(Mockito
-          .any(), Mockito.any());
-      Mockito.doReturn(url).when(httpOperation).getConnUrl();
+      doNothing().when(httpOperation).setRequestProperty(any(), any());
+      doReturn(url).when(httpOperation).getConnUrl();
 
       // Give user error code 404 when processResponse is called.
-      Mockito.doReturn(HTTP_METHOD_PUT).when(httpOperation).getMethod();
-      Mockito.doReturn(HTTP_NOT_FOUND).when(httpOperation).getStatusCode();
-      Mockito.doReturn(HTTP_NOT_FOUND).when(httpOperation).getConnResponseCode();
-      Mockito.doReturn("Resource Not Found")
+      doReturn(HTTP_METHOD_PUT).when(httpOperation).getMethod();
+      doReturn(HTTP_NOT_FOUND).when(httpOperation).getStatusCode();
+      doReturn(HTTP_NOT_FOUND).when(httpOperation).getConnResponseCode();
+      doReturn("Resource Not Found")
           .when(httpOperation)
           .getConnResponseMessage();
 
       if (httpOperation instanceof AbfsJdkHttpOperation) {
         // Make the getOutputStream throw IOException to see it returns from the sendRequest correctly.
-        Mockito.doThrow(new ProtocolException(EXPECT_100_JDK_ERROR))
+        doThrow(new ProtocolException(EXPECT_100_JDK_ERROR))
             .when((AbfsJdkHttpOperation) httpOperation)
             .getConnOutputStream();
       }
 
       if (httpOperation instanceof AbfsAHCHttpOperation) {
-        Mockito.doNothing()
+        doNothing()
             .when((AbfsAHCHttpOperation) httpOperation)
-            .parseResponseHeaderAndBody(Mockito.any(byte[].class),
-                Mockito.anyInt(), Mockito.anyInt());
-        Mockito.doReturn(HTTP_NOT_FOUND)
+            .parseResponseHeaderAndBody(any(byte[].class),
+                anyInt(), anyInt());
+        doReturn(HTTP_NOT_FOUND)
             .when((AbfsAHCHttpOperation) httpOperation)
-            .parseStatusCode(Mockito.nullable(
+            .parseStatusCode(nullable(
                 HttpResponse.class));
-        Mockito.doThrow(
-                new AbfsApacheHttpExpect100Exception(Mockito.mock(HttpResponse.class)))
+        doThrow(
+                new AbfsApacheHttpExpect100Exception(mock(HttpResponse.class)))
             .when((AbfsAHCHttpOperation) httpOperation)
             .executeRequest();
       }
@@ -741,19 +763,19 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     }).when(op).createHttpOperation();
 
     // Mock the restOperation for the client.
-    Mockito.doReturn(op)
+    doReturn(op)
         .when(testClient)
         .getAbfsRestOperation(eq(AbfsRestOperationType.Append),
-            Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(),
-            Mockito.nullable(int.class), Mockito.nullable(int.class),
-            Mockito.any());
+            any(), any(), any(), any(),
+            nullable(int.class), nullable(int.class),
+            any());
 
-    TracingContext tracingContext = Mockito.spy(new TracingContext("abcd",
+    TracingContext tracingContext = spy(new TracingContext("abcd",
         "abcde", FSOperationType.APPEND,
         TracingHeaderFormat.ALL_ID_FORMAT, null));
 
     // Check that expect header is enabled before the append call.
-    Assertions.assertThat(appendRequestParameters.isExpectHeaderEnabled())
+    assertThat(appendRequestParameters.isExpectHeaderEnabled())
             .describedAs("The expect header is not true before the append call")
             .isTrue();
 
@@ -761,18 +783,20 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
         () -> testClient.append(finalTestPath, buffer, appendRequestParameters, null, null, tracingContext));
 
     // Verify that the request was not exponentially retried because of user error.
-    Assertions.assertThat(tracingContext.getRetryCount())
+    assertThat(tracingContext.getRetryCount())
         .describedAs("The retry count is incorrect")
         .isEqualTo(0);
 
     // Verify that the same request was retried with expect header disabled.
-    Assertions.assertThat(appendRequestParameters.isExpectHeaderEnabled())
+    assertThat(appendRequestParameters.isExpectHeaderEnabled())
             .describedAs("The expect header is not false")
             .isFalse();
   }
 
-  @Test
-  public void testIsNonEmptyDirectory() throws IOException {
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("params")
+  public void testIsNonEmptyDirectory(HttpOperationType pHttpOperationType) throws IOException {
+    this.httpOperationType = pHttpOperationType;
     testIsNonEmptyDirectoryInternal(EMPTY_STRING, true, EMPTY_STRING,
         true, 1, false);
     testIsNonEmptyDirectoryInternal(EMPTY_STRING, false, EMPTY_STRING,
@@ -802,11 +826,11 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
       int expectedInvocations, boolean isNonEmpty) throws IOException {
 
     assumeBlobServiceType();
-    AzureBlobFileSystem spiedFs = Mockito.spy(getFileSystem());
-    AzureBlobFileSystemStore spiedStore = Mockito.spy(spiedFs.getAbfsStore());
-    AbfsBlobClient spiedClient = Mockito.spy(spiedStore.getClientHandler().getBlobClient());
-    Mockito.doReturn(spiedStore).when(spiedFs).getAbfsStore();
-    Mockito.doReturn(spiedClient).when(spiedStore).getClient();
+    AzureBlobFileSystem spiedFs = spy(getFileSystem());
+    AzureBlobFileSystemStore spiedStore = spy(spiedFs.getAbfsStore());
+    AbfsBlobClient spiedClient = spy(spiedStore.getClientHandler().getBlobClient());
+    doReturn(spiedStore).when(spiedFs).getAbfsStore();
+    doReturn(spiedClient).when(spiedStore).getClient();
     VersionedFileStatus status1 = new VersionedFileStatus(
         "owner", "group", null, false, 0, false, 0, 0, 0,
         new Path("/testPath/file1"), "version", "encryptionContext");
@@ -822,26 +846,26 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     ListResponseData listResponseData1 = new ListResponseData();
     listResponseData1.setContinuationToken(firstCT);
     listResponseData1.setFileStatusList(isfirstEmpty ? new ArrayList<>() : mockedList1);
-    listResponseData1.setOp(Mockito.mock(AbfsRestOperation.class));
+    listResponseData1.setOp(mock(AbfsRestOperation.class));
 
     ListResponseData listResponseData2 = new ListResponseData();
     listResponseData2.setContinuationToken(secondCT);
     listResponseData2.setFileStatusList(isSecondEmpty ? new ArrayList<>() : mockedList2);
-    listResponseData2.setOp(Mockito.mock(AbfsRestOperation.class));
+    listResponseData2.setOp(mock(AbfsRestOperation.class));
 
     ListResponseData listResponseData3 = new ListResponseData();
     listResponseData3.setContinuationToken(EMPTY_STRING);
     listResponseData3.setFileStatusList(new ArrayList<>());
-    listResponseData3.setOp(Mockito.mock(AbfsRestOperation.class));
+    listResponseData3.setOp(mock(AbfsRestOperation.class));
 
-    Mockito.doReturn(listResponseData1).doReturn(listResponseData2).doReturn(listResponseData3)
+    doReturn(listResponseData1).doReturn(listResponseData2).doReturn(listResponseData3)
         .when(spiedClient).listPath(eq("/testPath"), eq(false), eq(1),
             any(), any(), any());
 
     final int[] itr = new int[1];
     final String[] continuationTokenUsed = new String[3];
 
-    Mockito.doAnswer(invocationOnMock -> {
+    doAnswer(invocationOnMock -> {
       if (itr[0] == 0) {
         itr[0]++;
         continuationTokenUsed[0] = invocationOnMock.getArgument(3);
@@ -856,28 +880,28 @@ public final class ITestAbfsClient extends AbstractAbfsIntegrationTest {
     }).when(spiedClient).listPath(eq("/testPath"), eq(false), eq(1),
         any(), any(TracingContext.class), any());
 
-    Assertions.assertThat(spiedClient.isNonEmptyDirectory("/testPath",
-        Mockito.mock(TracingContext.class)))
+    assertThat(spiedClient.isNonEmptyDirectory("/testPath",
+        mock(TracingContext.class)))
         .describedAs("isNonEmptyDirectory in client giving unexpected results")
         .isEqualTo(isNonEmpty);
 
-    Assertions.assertThat(continuationTokenUsed[0])
+    assertThat(continuationTokenUsed[0])
         .describedAs("First continuation token used is not as expected")
         .isNull();
 
     if (expectedInvocations > 1) {
-      Assertions.assertThat(continuationTokenUsed[1])
+      assertThat(continuationTokenUsed[1])
           .describedAs("Second continuation token used is not as expected")
           .isEqualTo(firstCT);
     }
 
     if (expectedInvocations > 2) {
-      Assertions.assertThat(continuationTokenUsed[2])
+      assertThat(continuationTokenUsed[2])
           .describedAs("Third continuation token used is not as expected")
           .isEqualTo(secondCT);
     }
 
-    Mockito.verify(spiedClient, times(expectedInvocations))
+    verify(spiedClient, times(expectedInvocations))
         .listPath(eq("/testPath"), eq(false), eq(1),
             any(), any(TracingContext.class), any());
   }

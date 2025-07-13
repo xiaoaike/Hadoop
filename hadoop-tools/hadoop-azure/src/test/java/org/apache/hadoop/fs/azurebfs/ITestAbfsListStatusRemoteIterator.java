@@ -29,10 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Assert;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,11 +41,16 @@ import org.apache.hadoop.fs.azurebfs.services.ListingSupport;
 import org.apache.hadoop.fs.azurebfs.utils.TracingContext;
 import org.apache.hadoop.test.LambdaTestUtils;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.anyBoolean;
+import static org.mockito.Mockito.anyList;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+
 
 /**
  * Test ListStatusRemoteIterator operation.
@@ -68,10 +70,10 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
     setPageSize(10);
     final List<String> fileNames = createFilesUnderDirectory(testDir);
 
-    ListingSupport listingSupport = Mockito.spy(getFileSystem().getAbfsStore());
+    ListingSupport listingSupport = spy(getFileSystem().getAbfsStore());
     RemoteIterator<FileStatus> fsItr = new AbfsListStatusRemoteIterator(testDir,
         listingSupport, getTestTracingContext(getFileSystem(), true));
-    Assertions.assertThat(fsItr)
+    assertThat(fsItr)
         .describedAs("RemoteIterator should be instance of "
             + "AbfsListStatusRemoteIterator by default")
         .isInstanceOf(AbfsListStatusRemoteIterator.class);
@@ -83,7 +85,7 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
     }
     verifyIteratorResultCount(itrCount, fileNames);
     int minNumberOfInvocations = TEST_FILES_NUMBER / 10;
-    verify(listingSupport, Mockito.atLeast(minNumberOfInvocations))
+    verify(listingSupport, atLeast(minNumberOfInvocations))
         .listStatus(any(Path.class), nullable(String.class),
             anyList(), anyBoolean(),
             nullable(String.class),
@@ -96,10 +98,10 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
     setPageSize(10);
     final List<String> fileNames = createFilesUnderDirectory(testDir);
 
-    ListingSupport listingSupport = Mockito.spy(getFileSystem().getAbfsStore());
+    ListingSupport listingSupport = spy(getFileSystem().getAbfsStore());
     RemoteIterator<FileStatus> fsItr = new AbfsListStatusRemoteIterator(testDir,
         listingSupport, getTestTracingContext(getFileSystem(), true));
-    Assertions.assertThat(fsItr)
+    assertThat(fsItr)
         .describedAs("RemoteIterator should be instance of "
             + "AbfsListStatusRemoteIterator by default")
         .isInstanceOf(AbfsListStatusRemoteIterator.class);
@@ -112,7 +114,7 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
     LambdaTestUtils.intercept(NoSuchElementException.class, fsItr::next);
     verifyIteratorResultCount(itrCount, fileNames);
     int minNumberOfInvocations = TEST_FILES_NUMBER / 10;
-    verify(listingSupport, Mockito.atLeast(minNumberOfInvocations))
+    verify(listingSupport, atLeast(minNumberOfInvocations))
         .listStatus(any(Path.class), nullable(String.class),
             anyList(), anyBoolean(),
             nullable(String.class),
@@ -128,7 +130,7 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
 
     RemoteIterator<FileStatus> fsItr =
         getFileSystem().listStatusIterator(testDir);
-    Assertions.assertThat(fsItr)
+    assertThat(fsItr)
         .describedAs("RemoteIterator should not be instance of "
             + "AbfsListStatusRemoteIterator when it is disabled")
         .isNotInstanceOf(AbfsListStatusRemoteIterator.class);
@@ -150,7 +152,7 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
 
     RemoteIterator<FileStatus> fsItr = getFileSystem().listStatusIterator(
         testDir);
-    Assertions.assertThat(fsItr).describedAs(
+    assertThat(fsItr).describedAs(
             "RemoteIterator should not be instance of "
                 + "AbfsListStatusRemoteIterator when it is disabled")
         .isNotInstanceOf(AbfsListStatusRemoteIterator.class);
@@ -170,8 +172,8 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
     RemoteIterator<FileStatus> fsItr = new AbfsListStatusRemoteIterator(testDir,
         getFileSystem().getAbfsStore(),
         getTestTracingContext(getFileSystem(), true));
-    fsItr = Mockito.spy(fsItr);
-    Mockito.doReturn(false).when(fsItr).hasNext();
+    fsItr = spy(fsItr);
+    doReturn(false).when(fsItr).hasNext();
 
     LambdaTestUtils.intercept(NoSuchElementException.class, fsItr::next);
   }
@@ -182,7 +184,7 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
     setPageSize(10);
     RemoteIterator<FileStatus> fsItr = getFileSystem()
         .listStatusIterator(testDir);
-    Assertions.assertThat(fsItr.hasNext())
+    assertThat(fsItr.hasNext())
         .describedAs("hasNext returns false for empty directory")
         .isFalse();
   }
@@ -195,9 +197,9 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
     getFileSystem().create(testFile);
     setPageSize(10);
     RemoteIterator<FileStatus> fsItr = fs.listStatusIterator(testFile);
-    Assertions.assertThat(fsItr.hasNext())
+    assertThat(fsItr.hasNext())
         .describedAs("hasNext returns true for file").isTrue();
-    Assertions.assertThat(fsItr.next().getPath().toString())
+    assertThat(fsItr.next().getPath().toString())
         .describedAs("next returns the file itself")
         .endsWith(testFileName);
   }
@@ -227,16 +229,15 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
       List<String> fileNames) {
     assertPathDns(fileStatus.getPath());
     String pathStr = fileStatus.getPath().toString();
-    Assert.assertTrue(
-        String.format("Could not remove path %s from filenames %s", pathStr,
-            fileNames), fileNames.remove(pathStr));
+    assertTrue(fileNames.remove(pathStr),
+        String.format("Could not remove path %s from filenames %s", pathStr, fileNames));
   }
 
   private void verifyIteratorResultCount(int itrCount, List<String> fileNames) {
-    Assertions.assertThat(itrCount).describedAs(
+    assertThat(itrCount).describedAs(
             "Number of iterations should be equal to the files created")
         .isEqualTo(TEST_FILES_NUMBER);
-    Assertions.assertThat(fileNames)
+    assertThat(fileNames)
         .describedAs("After removing every item found from the iterator, "
             + "there should be no more elements in the fileNames")
         .hasSize(0);
@@ -291,7 +292,7 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
         tasks.add(es.submit(() -> {
           touch(filePath);
           synchronized (fileNames) {
-            Assert.assertTrue(fileNames.add(filePath.toString()));
+            assertTrue(fileNames.add(filePath.toString()));
           }
           return null;
         }));
@@ -303,7 +304,7 @@ public class ITestAbfsListStatusRemoteIterator extends AbstractAbfsIntegrationTe
       es.shutdownNow();
     }
     LOG.debug(fileNames.toString());
-    Assertions.assertThat(fileNames)
+    assertThat(fileNames)
         .describedAs("File creation incorrect or fileNames not added to list")
         .hasSize(ITestAbfsListStatusRemoteIterator.TEST_FILES_NUMBER);
     return fileNames;

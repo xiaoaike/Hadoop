@@ -34,9 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 import org.mockito.invocation.InvocationOnMock;
 import org.mockito.stubbing.Answer;
 
@@ -96,17 +94,19 @@ import static org.apache.hadoop.fs.azurebfs.services.AbfsErrors.ERR_CREATE_RECOV
 import static org.apache.hadoop.fs.azurebfs.services.RenameAtomicity.SUFFIX;
 import static org.apache.hadoop.fs.contract.ContractTestUtils.assertIsFile;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.anyBoolean;
+import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /**
@@ -210,7 +210,7 @@ public class ITestAzureBlobFileSystemCreate extends
     fs.createNonRecursive(new Path(createDirectoryPath, "B"), FsPermission
         .getDefault(), false, 1024,
         (short) 1, 1024, null);
-    Assertions.assertThat(fs.exists(new Path(createDirectoryPath, "B")))
+    assertThat(fs.exists(new Path(createDirectoryPath, "B")))
         .describedAs("File should be created").isTrue();
     fs.close();
   }
@@ -230,7 +230,7 @@ public class ITestAzureBlobFileSystemCreate extends
     intercept(FileNotFoundException.class,
         () -> fs.createNonRecursive(new Path("A/B/C"), FsPermission
             .getDefault(), false, 1024, (short) 1, 1024, null));
-    Assertions.assertThat(fs.exists(new Path("A/B/C")))
+    assertThat(fs.exists(new Path("A/B/C")))
         .describedAs("New File should not be created.").isFalse();
     fs.close();
   }
@@ -244,11 +244,11 @@ public class ITestAzureBlobFileSystemCreate extends
    * @throws IOException in case of failure
    */
   private AzureBlobFileSystem createJsonFile(Path path, Path renameJson) throws IOException {
-    final AzureBlobFileSystem fs = Mockito.spy(this.getFileSystem());
+    final AzureBlobFileSystem fs = spy(this.getFileSystem());
     assumeBlobServiceType();
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
     doReturn(store).when(fs).getAbfsStore();
-    AbfsClient client = Mockito.spy(store.getClient());
+    AbfsClient client = spy(store.getClient());
     doReturn(client).when(store).getClient();
     fs.setWorkingDirectory(new Path(ROOT_PATH));
     fs.mkdirs(new Path(path, "test3"));
@@ -258,7 +258,7 @@ public class ITestAzureBlobFileSystemCreate extends
         new Path("/hbase/test4"), renameJson,
         getTestTracingContext(fs, true), fileStatus.getEtag(),
         client).preRename();
-    Assertions.assertThat(fs.exists(renameJson))
+    assertThat(fs.exists(renameJson))
         .describedAs("Rename Pending Json file should exist.")
         .isTrue();
     return fs;
@@ -280,15 +280,15 @@ public class ITestAzureBlobFileSystemCreate extends
       Path renameJson = new Path(path.getParent(), path.getName() + SUFFIX);
       fs = createJsonFile(path, renameJson);
       fs.delete(path, true);
-      Assertions.assertThat(fs.exists(renameJson)).isTrue();
+      assertThat(fs.exists(renameJson)).isTrue();
       AzureBlobFileSystem finalFs = fs;
       intercept(FileNotFoundException.class,
           () -> finalFs.createNonRecursive(new Path(path, "test4"), FsPermission
               .getDefault(), false, 1024, (short) 1, 1024, null));
-      Assertions.assertThat(finalFs.exists(new Path(path, "test4")))
+      assertThat(finalFs.exists(new Path(path, "test4")))
           .describedAs("New File should not be created.")
           .isFalse();
-      Assertions.assertThat(finalFs.exists(renameJson))
+      assertThat(finalFs.exists(renameJson))
           .describedAs("Rename Pending Json file should be deleted.")
           .isFalse();
     } finally {
@@ -317,16 +317,16 @@ public class ITestAzureBlobFileSystemCreate extends
       intercept(FileNotFoundException.class,
           () -> finalFs.createNonRecursive(new Path(path, "test4"), FsPermission
               .getDefault(), false, 1024, (short) 1, 1024, null));
-      Assertions.assertThat(finalFs.exists(path))
+      assertThat(finalFs.exists(path))
           .describedAs("Old path should be deleted.")
           .isFalse();
-      Assertions.assertThat(finalFs.exists(new Path(path, "test4")))
+      assertThat(finalFs.exists(new Path(path, "test4")))
           .describedAs("New File should not be created.")
           .isFalse();
-      Assertions.assertThat(finalFs.exists(renameJson))
+      assertThat(finalFs.exists(renameJson))
           .describedAs("Rename Pending Json file should be deleted.")
           .isFalse();
-      Assertions.assertThat(finalFs.exists(new Path("/hbase/test4")))
+      assertThat(finalFs.exists(new Path("/hbase/test4")))
           .describedAs("Rename should be successful.")
           .isTrue();
     } finally {
@@ -400,7 +400,7 @@ public class ITestAzureBlobFileSystemCreate extends
         // the exception raised in close() must be in the caught exception's
         // suppressed list
         Throwable[] suppressed = fnfe.getSuppressed();
-        Assertions.assertThat(suppressed.length)
+        assertThat(suppressed.length)
             .describedAs("suppressed count should be 1").isEqualTo(1);
         Throwable inner = suppressed[0];
         if (!(inner instanceof IOException)) {
@@ -611,9 +611,9 @@ public class ITestAzureBlobFileSystemCreate extends
             = ITestAbfsClient.getMockAbfsClient(
             fs.getAbfsStore().getClient(),
             fs.getAbfsStore().getAbfsConfiguration());
-        AbfsClientHandler clientHandler = Mockito.mock(AbfsClientHandler.class);
+        AbfsClientHandler clientHandler = mock(AbfsClientHandler.class);
         when(clientHandler.getIngressClient()).thenReturn(mockClient);
-        when(clientHandler.getClient(Mockito.any())).thenReturn(mockClient);
+        when(clientHandler.getClient(any())).thenReturn(mockClient);
 
         AzureBlobFileSystemStore abfsStore = fs.getAbfsStore();
 
@@ -640,11 +640,11 @@ public class ITestAzureBlobFileSystemCreate extends
 
         doCallRealMethod().when(mockClient)
             .conditionalCreateOverwriteFile(anyString(),
-                Mockito.nullable(FileSystem.Statistics.class),
-                Mockito.nullable(AzureBlobFileSystemStore.Permissions.class),
+                nullable(FileSystem.Statistics.class),
+                nullable(AzureBlobFileSystemStore.Permissions.class),
                 anyBoolean(),
-                Mockito.nullable(ContextEncryptionAdapter.class),
-                Mockito.nullable(TracingContext.class));
+                nullable(ContextEncryptionAdapter.class),
+                nullable(TracingContext.class));
 
         // mock for overwrite=false
         doThrow(conflictResponseEx) // Scn1: GFS fails with Http404
@@ -686,14 +686,14 @@ public class ITestAzureBlobFileSystemCreate extends
         if (mockClient instanceof AbfsBlobClient) {
           doReturn(false).when((AbfsBlobClient) mockClient)
               .isNonEmptyDirectory(anyString(),
-                  Mockito.nullable(TracingContext.class));
+                  nullable(TracingContext.class));
 
           doNothing().when((AbfsBlobClient) mockClient)
               .tryMarkerCreation(anyString(),
                   anyBoolean(),
-                  Mockito.nullable(String.class),
-                  Mockito.nullable(ContextEncryptionAdapter.class),
-                  Mockito.nullable(TracingContext.class));
+                  nullable(String.class),
+                  nullable(ContextEncryptionAdapter.class),
+                  nullable(TracingContext.class));
 
           // mock for overwrite=true
           doThrow(
@@ -786,13 +786,13 @@ public class ITestAzureBlobFileSystemCreate extends
       config.set("fs.azure.enable.conditional.create.overwrite", Boolean.toString(true));
 
       try (AzureBlobFileSystem fs = (AzureBlobFileSystem) FileSystem.newInstance(currentFs.getUri(), config)) {
-        AbfsClient mockClient = Mockito.spy(fs.getAbfsClient());
-        AzureBlobFileSystemStore spiedStore = Mockito.spy(fs.getAbfsStore());
+        AbfsClient mockClient = spy(fs.getAbfsClient());
+        AzureBlobFileSystemStore spiedStore = spy(fs.getAbfsStore());
         spiedStore.setClient(mockClient);
 
-        AbfsClientHandler clientHandler = Mockito.mock(AbfsClientHandler.class);
+        AbfsClientHandler clientHandler = mock(AbfsClientHandler.class);
         when(clientHandler.getIngressClient()).thenReturn(mockClient);
-        when(clientHandler.getClient(Mockito.any())).thenReturn(mockClient);
+        when(clientHandler.getClient(any())).thenReturn(mockClient);
         Path testFolder = new Path("/dir1");
         createAzCopyFolder(testFolder);
 
@@ -809,23 +809,23 @@ public class ITestAzureBlobFileSystemCreate extends
 
         doCallRealMethod().when(mockClient)
             .conditionalCreateOverwriteFile(anyString(),
-                Mockito.nullable(FileSystem.Statistics.class),
-                Mockito.nullable(AzureBlobFileSystemStore.Permissions.class),
+                nullable(FileSystem.Statistics.class),
+                nullable(AzureBlobFileSystemStore.Permissions.class),
                 anyBoolean(),
-                Mockito.nullable(ContextEncryptionAdapter.class),
-                Mockito.nullable(TracingContext.class));
+                nullable(ContextEncryptionAdapter.class),
+                nullable(TracingContext.class));
 
         doCallRealMethod().when((AbfsBlobClient) mockClient)
-            .tryMarkerCreation(anyString(), anyBoolean(), Mockito.nullable(String.class),
-                Mockito.nullable(ContextEncryptionAdapter.class),
-                Mockito.nullable(TracingContext.class));
+            .tryMarkerCreation(anyString(), anyBoolean(), nullable(String.class),
+                nullable(ContextEncryptionAdapter.class),
+                nullable(TracingContext.class));
 
-        Mockito.doReturn(new ArrayList<>(Collections.singletonList(testFolder)))
+        doReturn(new ArrayList<>(Collections.singletonList(testFolder)))
             .when((AbfsBlobClient) mockClient)
-            .getMarkerPathsTobeCreated(any(Path.class), Mockito.nullable(TracingContext.class));
+            .getMarkerPathsTobeCreated(any(Path.class), nullable(TracingContext.class));
 
         doReturn(false).when((AbfsBlobClient) mockClient)
-            .isNonEmptyDirectory(anyString(), Mockito.nullable(TracingContext.class));
+            .isNonEmptyDirectory(anyString(), nullable(TracingContext.class));
 
         doAnswer(new Answer<Void>() {
           private boolean firstCall = true;
@@ -841,9 +841,9 @@ public class ITestAzureBlobFileSystemCreate extends
         }).doCallRealMethod()
             .when((AbfsBlobClient) mockClient)
             .createPathRestOp(anyString(), anyBoolean(), anyBoolean(),
-                anyBoolean(), Mockito.nullable(String.class),
-                Mockito.nullable(ContextEncryptionAdapter.class),
-                Mockito.nullable(TracingContext.class));
+                anyBoolean(), nullable(String.class),
+                nullable(ContextEncryptionAdapter.class),
+                nullable(TracingContext.class));
 
         AbfsClientTestUtil.hookOnRestOpsForTracingContextSingularity(mockClient);
 
@@ -857,7 +857,7 @@ public class ITestAzureBlobFileSystemCreate extends
         Path testPath = new Path("/dir1/testFile");
         abfsStore.createFile(testPath, null, true, permission, umask,
             getTestTracingContext(getFileSystem(), true));
-        Assertions.assertThat(fs.exists(testPath))
+        assertThat(fs.exists(testPath))
             .describedAs("File not created when marker creation failed.")
             .isTrue();
       }
@@ -917,7 +917,7 @@ public class ITestAzureBlobFileSystemCreate extends
           // the exception raised in close() must be in the caught exception's
           // suppressed list
           Throwable[] suppressed = fnfe.getSuppressed();
-          assertEquals("suppressed count", 1, suppressed.length);
+          assertEquals(1, suppressed.length, "suppressed count");
           Throwable inner = suppressed[0];
           if (!(inner instanceof IOException)) {
             throw inner;
@@ -940,10 +940,10 @@ public class ITestAzureBlobFileSystemCreate extends
       fs.mkdirs(new Path("a/b/d"));
       intercept(IOException.class, () -> fs.mkdirs(new Path("a/b/c/d/e")));
 
-      Assertions.assertThat(fs.exists(new Path("a/b/c"))).isTrue();
-      Assertions.assertThat(fs.exists(new Path("a/b/d"))).isTrue();
+      assertThat(fs.exists(new Path("a/b/c"))).isTrue();
+      assertThat(fs.exists(new Path("a/b/d"))).isTrue();
       // Asserting directory created still exists as explicit.
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(new Path("a/b/d"), fs,
                   getTestTracingContext(fs, true)))
           .describedAs("Path is not an explicit directory")
@@ -971,10 +971,10 @@ public class ITestAzureBlobFileSystemCreate extends
   public void testCreateDirectoryAndFile() throws Exception {
     try (AzureBlobFileSystem fs = getFileSystem()) {
       fs.mkdirs(new Path("a/b/c"));
-      Assertions.assertThat(fs.exists(new Path("a/b/c"))).isTrue();
+      assertThat(fs.exists(new Path("a/b/c"))).isTrue();
       intercept(IOException.class, () -> fs.create(new Path("a/b/c")));
       // Asserting that directory still exists as explicit
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(new Path("a/b/c"),
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Path is not an explicit directory")
@@ -991,7 +991,7 @@ public class ITestAzureBlobFileSystemCreate extends
     try (AzureBlobFileSystem fs = getFileSystem()) {
       fs.create(new Path("a/b/c"));
       fs.create(new Path("a/b/c"));
-      Assertions.assertThat(fs.exists(new Path("a/b/c")))
+      assertThat(fs.exists(new Path("a/b/c")))
           .describedAs("Path does not exist")
           .isTrue();
     }
@@ -1055,7 +1055,7 @@ public class ITestAzureBlobFileSystemCreate extends
   public void testCreateSameFileWithOverwriteFalse() throws Exception {
     try (AzureBlobFileSystem fs = getFileSystem()) {
       fs.create(new Path("a/b/c"));
-      Assertions.assertThat(fs.exists(new Path("a/b/c")))
+      assertThat(fs.exists(new Path("a/b/c")))
           .describedAs("Path does not exist")
           .isTrue();
       intercept(IOException.class,
@@ -1071,7 +1071,7 @@ public class ITestAzureBlobFileSystemCreate extends
   public void testCreateSubPath() throws Exception {
     try (AzureBlobFileSystem fs = getFileSystem()) {
       fs.create(new Path("a/b/c"));
-      Assertions.assertThat(fs.exists(new Path("a/b/c")))
+      assertThat(fs.exists(new Path("a/b/c")))
           .describedAs("Path does not exist")
           .isTrue();
       intercept(IOException.class,
@@ -1176,16 +1176,16 @@ public class ITestAzureBlobFileSystemCreate extends
   public void testCreatePathParentExplicit() throws Exception {
     try (AzureBlobFileSystem fs = getFileSystem()) {
       fs.mkdirs(new Path("a/b/c"));
-      Assertions.assertThat(fs.exists(new Path("a/b/c")))
+      assertThat(fs.exists(new Path("a/b/c")))
           .describedAs("Path does not exist")
           .isTrue();
       fs.create(new Path("a/b/c/d"));
-      Assertions.assertThat(fs.exists(new Path("a/b/c/d")))
+      assertThat(fs.exists(new Path("a/b/c/d")))
           .describedAs("Path does not exist")
           .isTrue();
 
       // asserting that parent stays explicit
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(new Path("a/b/c"),
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Path is not an explicit directory")
@@ -1198,9 +1198,9 @@ public class ITestAzureBlobFileSystemCreate extends
   public void testCreateWithAppendBlobEnabled()
       throws IOException, NoSuchFieldException, IllegalAccessException {
     Configuration conf = getRawConfiguration();
-    try (AzureBlobFileSystem fs = Mockito.spy(
+    try (AzureBlobFileSystem fs = spy(
         (AzureBlobFileSystem) FileSystem.newInstance(conf))) {
-      AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+      AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
       doReturn(true).when(store).isAppendBlobKey(anyString());
 
       // Set abfsStore as our mocked value.
@@ -1237,12 +1237,12 @@ public class ITestAzureBlobFileSystemCreate extends
       intercept(IOException.class, () ->
           fs.create(sourcePath, false));
 
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(sourcePath.getParent(), fs,
                   getTestTracingContext(fs, true)))
           .describedAs("Parent directory should be explicit.")
           .isTrue();
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isImplicitDirectory(sourcePath, fs,
                   getTestTracingContext(fs, true)))
           .describedAs("Path should be implicit.")
@@ -1271,12 +1271,12 @@ public class ITestAzureBlobFileSystemCreate extends
       intercept(IOException.class, () ->
           fs.create(sourcePath, false));
 
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isImplicitDirectory(parentPath, fs,
                   getTestTracingContext(fs, true)))
           .describedAs("Parent directory is implicit.")
           .isTrue();
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isImplicitDirectory(sourcePath, fs,
                   getTestTracingContext(fs, true)))
           .describedAs("Path should also be implicit.")
@@ -1305,7 +1305,7 @@ public class ITestAzureBlobFileSystemCreate extends
 
       String eTagAfterCreateOverwrite = extractFileEtag(fileName);
 
-      Assertions.assertThat(eTag.equals(eTagAfterCreateOverwrite))
+      assertThat(eTag.equals(eTagAfterCreateOverwrite))
           .describedAs(
               "New file eTag after create overwrite should be different from old")
           .isFalse();
@@ -1315,11 +1315,11 @@ public class ITestAzureBlobFileSystemCreate extends
 
       String eTagAfterCreate = extractFileEtag(fileName);
 
-      Assertions.assertThat(eTagAfterCreateOverwrite.equals(eTagAfterCreate))
+      assertThat(eTagAfterCreateOverwrite.equals(eTagAfterCreate))
           .describedAs("File eTag should not change as creation fails")
           .isTrue();
 
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(parentPath, fs,
                   getTestTracingContext(fs, true)))
           .describedAs("Parent path should also change to explicit.")
@@ -1348,7 +1348,7 @@ public class ITestAzureBlobFileSystemCreate extends
 
       String eTagAfterCreateOverwrite = extractFileEtag(fileName);
 
-      Assertions.assertThat(eTag.equals(eTagAfterCreateOverwrite))
+      assertThat(eTag.equals(eTagAfterCreateOverwrite))
           .describedAs(
               "New file eTag after create overwrite should be different from old")
           .isFalse();
@@ -1358,11 +1358,11 @@ public class ITestAzureBlobFileSystemCreate extends
 
       String eTagAfterCreate = extractFileEtag(fileName);
 
-      Assertions.assertThat(eTagAfterCreateOverwrite.equals(eTagAfterCreate))
+      assertThat(eTagAfterCreateOverwrite.equals(eTagAfterCreate))
           .describedAs("File eTag should not change as creation fails")
           .isTrue();
 
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(parentPath, fs,
                   getTestTracingContext(fs, true)))
           .describedAs("Parent path should also change to explicit.")
@@ -1391,7 +1391,7 @@ public class ITestAzureBlobFileSystemCreate extends
       FileStatus status = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(new Path(parentName)),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status.isDirectory())
+      assertThat(status.isDirectory())
           .describedAs("Path is not a file")
           .isFalse();
     }
@@ -1421,13 +1421,13 @@ public class ITestAzureBlobFileSystemCreate extends
       fs.mkdirs(new Path("a/b/c/d"));
       fs.mkdirs(new Path("a/b/c/e"));
 
-      Assertions.assertThat(fs.exists(new Path("a/b")))
+      assertThat(fs.exists(new Path("a/b")))
           .describedAs("Path a/b does not exist")
           .isTrue();
-      Assertions.assertThat(fs.exists(new Path("a/b/c/d")))
+      assertThat(fs.exists(new Path("a/b/c/d")))
           .describedAs("Path a/b/c/d does not exist")
           .isTrue();
-      Assertions.assertThat(fs.exists(new Path("a/b/c/e")))
+      assertThat(fs.exists(new Path("a/b/c/e")))
           .describedAs("Path a/b/c/e does not exist")
           .isTrue();
 
@@ -1435,19 +1435,19 @@ public class ITestAzureBlobFileSystemCreate extends
       FileStatus status = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(new Path("a/b")),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status.isDirectory())
+      assertThat(status.isDirectory())
           .describedAs("Path a/b is not an explicit directory")
           .isTrue();
       FileStatus status1 = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(new Path("a/b/c/d")),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status1.isDirectory())
+      assertThat(status1.isDirectory())
           .describedAs("Path a/b/c/d is not an explicit directory")
           .isTrue();
       FileStatus status2 = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(new Path("a/b/c/e")),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status2.isDirectory())
+      assertThat(status2.isDirectory())
           .describedAs("Path a/b/c/e is not an explicit directory")
           .isTrue();
     }
@@ -1461,7 +1461,7 @@ public class ITestAzureBlobFileSystemCreate extends
   public void testMkdirsCreateSubPath() throws Exception {
     try (AzureBlobFileSystem fs = getFileSystem()) {
       fs.mkdirs(new Path("a/b/c"));
-      Assertions.assertThat(fs.exists(new Path("a/b/c")))
+      assertThat(fs.exists(new Path("a/b/c")))
           .describedAs("Path a/b/c does not exist")
           .isTrue();
       intercept(IOException.class, () -> fs.create(new Path("a/b")));
@@ -1470,7 +1470,7 @@ public class ITestAzureBlobFileSystemCreate extends
       FileStatus status2 = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(new Path("a/b/c")),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status2.isDirectory())
+      assertThat(status2.isDirectory())
           .describedAs("Path a/b/c is not an explicit directory")
           .isTrue();
     }
@@ -1487,13 +1487,13 @@ public class ITestAzureBlobFileSystemCreate extends
       fs.mkdirs(new Path("a/b/c"));
       fs.mkdirs(new Path("a/b/c/d/e"));
 
-      Assertions.assertThat(fs.exists(new Path("a")))
+      assertThat(fs.exists(new Path("a")))
           .describedAs("Path a does not exist")
           .isTrue();
-      Assertions.assertThat(fs.exists(new Path("a/b/c")))
+      assertThat(fs.exists(new Path("a/b/c")))
           .describedAs("Path a/b/c does not exist")
           .isTrue();
-      Assertions.assertThat(fs.exists(new Path("a/b/c/d/e")))
+      assertThat(fs.exists(new Path("a/b/c/d/e")))
           .describedAs("Path a/b/c/d/e does not exist")
           .isTrue();
 
@@ -1501,19 +1501,19 @@ public class ITestAzureBlobFileSystemCreate extends
       FileStatus status = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(new Path("a/")),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status.isDirectory())
+      assertThat(status.isDirectory())
           .describedAs("Path a is not an explicit directory")
           .isTrue();
       FileStatus status1 = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(new Path("a/b/c")),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status1.isDirectory())
+      assertThat(status1.isDirectory())
           .describedAs("Path a/b/c is not an explicit directory")
           .isTrue();
       FileStatus status2 = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(new Path("a/b/c/d/e")),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status2.isDirectory())
+      assertThat(status2.isDirectory())
           .describedAs("Path a/b/c/d/e is not an explicit directory")
           .isTrue();
     }
@@ -1529,7 +1529,7 @@ public class ITestAzureBlobFileSystemCreate extends
       fs.mkdirs(new Path("a/b/c/d"));
       fs.delete(new Path("a/b/c/d"));
       fs.getFileStatus(new Path("a/b/c"));
-      Assertions.assertThat(fs.exists(new Path("a/b/c")))
+      assertThat(fs.exists(new Path("a/b/c")))
           .describedAs("Path a/b/c does not exist")
           .isTrue();
     }
@@ -1544,10 +1544,10 @@ public class ITestAzureBlobFileSystemCreate extends
       fs.mkdirs(new Path("a/b/c/d"));
       fs.create(new Path("e/file"));
       fs.delete(new Path("a/b/c/d"));
-      Assertions.assertThat(fs.rename(new Path("e"), new Path("a/b/c/d")))
+      assertThat(fs.rename(new Path("e"), new Path("a/b/c/d")))
           .describedAs("Failed to rename path e to a/b/c/d")
           .isTrue();
-      Assertions.assertThat(fs.exists(new Path("a/b/c/d/file")))
+      assertThat(fs.exists(new Path("a/b/c/d/file")))
           .describedAs("Path a/b/c/d/file does not exist")
           .isTrue();
     }
@@ -1591,14 +1591,14 @@ public class ITestAzureBlobFileSystemCreate extends
       fs.mkdirs(new Path("a/b/c"));
       fs.mkdirs(new Path("a/b/c"));
 
-      Assertions.assertThat(fs.exists(new Path("a/b/c")))
+      assertThat(fs.exists(new Path("a/b/c")))
           .describedAs("Path a/b/c does not exist")
           .isTrue();
       // Asserting that directories created as explicit
       FileStatus status = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(new Path("a/b/c")),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status.isDirectory())
+      assertThat(status.isDirectory())
           .describedAs("Path a/b/c is not an explicit directory")
           .isTrue();
     }
@@ -1630,7 +1630,7 @@ public class ITestAzureBlobFileSystemCreate extends
       FileStatus status = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(new Path("a")),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status.isDirectory())
+      assertThat(status.isDirectory())
           .describedAs("Path a is not an explicit directory")
           .isTrue();
     }
@@ -1649,7 +1649,7 @@ public class ITestAzureBlobFileSystemCreate extends
       FileStatus status = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(new Path("/")),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status.isDirectory())
+      assertThat(status.isDirectory())
           .describedAs("Path is not an explicit directory")
           .isTrue();
     }
@@ -1664,7 +1664,7 @@ public class ITestAzureBlobFileSystemCreate extends
       final Path path = new Path("/file\u0031");
       fs.create(path);
 
-      Assertions.assertThat(fs.exists(path))
+      assertThat(fs.exists(path))
           .describedAs("Path with unicode does not exist")
           .isTrue();
     }
@@ -1683,7 +1683,7 @@ public class ITestAzureBlobFileSystemCreate extends
       FileStatus status = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(path),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status.isDirectory())
+      assertThat(status.isDirectory())
           .describedAs("Path is not an explicit directory")
           .isTrue();
     }
@@ -1719,7 +1719,7 @@ public class ITestAzureBlobFileSystemCreate extends
       FileStatus status = fs.getAbfsStore()
           .getFileStatus(fs.makeQualified(path),
               new TracingContext(getTestTracingContext(fs, true)));
-      Assertions.assertThat(status.isDirectory())
+      assertThat(status.isDirectory())
           .describedAs("Path is not an explicit directory")
           .isTrue();
     }
@@ -1742,7 +1742,7 @@ public class ITestAzureBlobFileSystemCreate extends
       FileStatus status = fs1.getAbfsStore()
           .getFileStatus(fs1.makeQualified(new Path("a/b/c")),
               new TracingContext(getTestTracingContext(fs1, true)));
-      Assertions.assertThat(status.isDirectory())
+      assertThat(status.isDirectory())
           .describedAs("Path is not an explicit directory")
           .isTrue();
     }
@@ -1756,10 +1756,10 @@ public class ITestAzureBlobFileSystemCreate extends
     try (AzureBlobFileSystem fs = getFileSystem()) {
       fs.mkdirs(new Path("a/b/c"));
       fs.create(new Path("a/b/c/d"));
-      Assertions.assertThat(fs.exists(new Path("a/b/c")))
+      assertThat(fs.exists(new Path("a/b/c")))
           .describedAs("Directory a/b/c does not exist")
           .isTrue();
-      Assertions.assertThat(fs.exists(new Path("a/b/c/d")))
+      assertThat(fs.exists(new Path("a/b/c/d")))
           .describedAs("File a/b/c/d does not exist")
           .isTrue();
         intercept(IOException.class,
@@ -1778,7 +1778,7 @@ public class ITestAzureBlobFileSystemCreate extends
           .bufferSize(1024)
           .blockSize(1024)
           .build();
-      Assertions.assertThat(fileSystem.exists(new Path("/hbase/dir/file")))
+      assertThat(fileSystem.exists(new Path("/hbase/dir/file")))
           .describedAs("File /hbase/dir/file does not exist")
           .isTrue();
     }
@@ -1802,7 +1802,7 @@ public class ITestAzureBlobFileSystemCreate extends
       fs.create(path);
 
       // Asserting that path created by azcopy becomes explicit.
-      Assertions.assertThat(fs.exists(path))
+      assertThat(fs.exists(path))
           .describedAs("File dir1/dir2 does not exist")
           .isTrue();
     }
@@ -1819,14 +1819,14 @@ public class ITestAzureBlobFileSystemCreate extends
       fs.mkdirs(path);
 
       // Asserting that path created by azcopy becomes explicit.
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(implicitPath,
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Path created by azcopy did not become explicit")
           .isTrue();
 
       // Asserting that the directory created by mkdir exists as explicit.
-      Assertions.assertThat(DirectoryStateHelper.isExplicitDirectory(path,
+      assertThat(DirectoryStateHelper.isExplicitDirectory(path,
               fs, getTestTracingContext(fs, true)))
           .describedAs("Directory created by mkdir does not exist as explicit")
           .isTrue();
@@ -1854,14 +1854,14 @@ public class ITestAzureBlobFileSystemCreate extends
       fs.mkdirs(path);
 
       // Asserting that path created by azcopy becomes explicit.
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(implicitPath,
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Path created by azcopy did not become explicit")
           .isTrue();
 
       // Asserting that the directory created by mkdir exists as explicit.
-      Assertions.assertThat(DirectoryStateHelper.isExplicitDirectory(path,
+      assertThat(DirectoryStateHelper.isExplicitDirectory(path,
               fs, getTestTracingContext(fs, true)))
           .describedAs("Directory created by mkdir does not exist as explicit")
           .isTrue();
@@ -1888,14 +1888,14 @@ public class ITestAzureBlobFileSystemCreate extends
       fs.mkdirs(path);
 
       // Asserting that the directory created by mkdir exists as explicit.
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(explicitPath,
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Explicit parent directory does not exist as explicit")
           .isTrue();
 
       // Asserting that the directory created by mkdir exists as explicit.
-      Assertions.assertThat(DirectoryStateHelper.isImplicitDirectory(path,
+      assertThat(DirectoryStateHelper.isImplicitDirectory(path,
               fs, getTestTracingContext(fs, true)))
           .describedAs("Mkdir created explicit directory")
           .isTrue();
@@ -1921,14 +1921,14 @@ public class ITestAzureBlobFileSystemCreate extends
       // Creating a directory on existing implicit directory inside an implicit directory
       fs.mkdirs(path);
 
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isImplicitDirectory(implicitPath,
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Marker is present for path created by azcopy")
           .isTrue();
 
       // Asserting that the mkdir didn't create markers for existing directory.
-      Assertions.assertThat(DirectoryStateHelper.isImplicitDirectory(path,
+      assertThat(DirectoryStateHelper.isImplicitDirectory(path,
               fs, getTestTracingContext(fs, true)))
           .describedAs("Marker is present for existing directory")
           .isTrue();
@@ -1958,7 +1958,7 @@ public class ITestAzureBlobFileSystemCreate extends
       });
 
       // Asserting that the file still exists at path.
-      Assertions.assertThat(DirectoryStateHelper.isExplicitDirectory(path,
+      assertThat(DirectoryStateHelper.isExplicitDirectory(path,
               fs, getTestTracingContext(fs, true)))
           .describedAs("File still exists at path")
           .isFalse();
@@ -1973,7 +1973,7 @@ public class ITestAzureBlobFileSystemCreate extends
    */
   @Test
   public void testImplicitExplicitFolder() throws Exception {
-    Configuration configuration = Mockito.spy(getRawConfiguration());
+    Configuration configuration = spy(getRawConfiguration());
     try (AzureBlobFileSystem fs = (AzureBlobFileSystem) FileSystem.newInstance(configuration)) {
       final Path implicitPath = new Path("a/b/c");
 
@@ -1987,22 +1987,22 @@ public class ITestAzureBlobFileSystemCreate extends
 
       fs.mkdirs(new Path("a/b/c/d"));
 
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isImplicitDirectory(new Path("a"),
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Directory 'a' should be implicit")
           .isTrue();
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(new Path("a/b"),
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Directory 'a/b' should be explicit")
           .isTrue();
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(new Path("a/b/c"),
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Directory 'a/b/c' should be explicit")
           .isTrue();
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(new Path("a/b/c/d"),
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Directory 'a/b/c/d' should be explicit")
@@ -2018,7 +2018,7 @@ public class ITestAzureBlobFileSystemCreate extends
    */
   @Test
   public void testImplicitExplicitFolder1() throws Exception {
-    Configuration configuration = Mockito.spy(getRawConfiguration());
+    Configuration configuration = spy(getRawConfiguration());
     try (AzureBlobFileSystem fs = (AzureBlobFileSystem) FileSystem.newInstance(configuration)) {
       final Path implicitPath = new Path("a/b/c");
 
@@ -2036,24 +2036,24 @@ public class ITestAzureBlobFileSystemCreate extends
 
       fs.mkdirs(new Path("a/b/c/d"));
 
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isImplicitDirectory(new Path("a/b"),
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Directory 'a/b' should be implicit")
           .isTrue();
 
       // Asserting that the directory created by mkdir exists as explicit.
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(new Path("a"),
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Directory 'a' should be explicit")
           .isTrue();
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(new Path("a/b/c"),
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Directory 'a/b/c' should be explicit")
           .isTrue();
-      Assertions.assertThat(
+      assertThat(
               DirectoryStateHelper.isExplicitDirectory(new Path("a/b/c/d"),
                   fs, getTestTracingContext(fs, true)))
           .describedAs("Directory 'a/b/c/d' should be explicit")
@@ -2096,9 +2096,9 @@ public class ITestAzureBlobFileSystemCreate extends
           "/NonOverwriteTest_FileName_" + UUID.randomUUID());
       final List<AbfsHttpHeader> headers = new ArrayList<>();
       mockRetriedRequest(abfsClient, headers);
-      AbfsRestOperation getPathRestOp = Mockito.mock(AbfsRestOperation.class);
-      AbfsHttpOperation op = Mockito.mock(AbfsHttpOperation.class);
-      Mockito.doAnswer(answer -> {
+      AbfsRestOperation getPathRestOp = mock(AbfsRestOperation.class);
+      AbfsHttpOperation op = mock(AbfsHttpOperation.class);
+      doAnswer(answer -> {
         String requiredHeader = null;
         for (AbfsHttpHeader httpHeader : headers) {
           if (X_MS_CLIENT_TRANSACTION_ID.equalsIgnoreCase(
@@ -2109,12 +2109,12 @@ public class ITestAzureBlobFileSystemCreate extends
         }
         return requiredHeader;
       }).when(op).getResponseHeader(X_MS_CLIENT_TRANSACTION_ID);
-      Mockito.doReturn(true).when(getPathRestOp).hasResult();
-      Mockito.doReturn(op).when(getPathRestOp).getResult();
-      Mockito.doReturn(getPathRestOp).when(abfsClient).getPathStatus(
-          Mockito.nullable(String.class), Mockito.nullable(Boolean.class),
-          Mockito.nullable(TracingContext.class),
-          Mockito.nullable(ContextEncryptionAdapter.class));
+      doReturn(true).when(getPathRestOp).hasResult();
+      doReturn(op).when(getPathRestOp).getResult();
+      doReturn(getPathRestOp).when(abfsClient).getPathStatus(
+          nullable(String.class), nullable(Boolean.class),
+          nullable(TracingContext.class),
+          nullable(ContextEncryptionAdapter.class));
       fs.create(nonOverwriteFile, false);
     }
   }
@@ -2144,11 +2144,11 @@ public class ITestAzureBlobFileSystemCreate extends
       final AbfsHttpOperation getPathStatusOp =
           abfsDfsClient.getPathStatus(nonOverwriteFile.toUri().getPath(), false,
               getTestTracingContext(fs, true), null).getResult();
-      Assertions.assertThat(
+      assertThat(
               getPathStatusOp.getResponseHeader(X_MS_CLIENT_TRANSACTION_ID))
           .describedAs("Client transaction ID should be set during create")
           .isNotNull();
-      Assertions.assertThat(
+      assertThat(
               getPathStatusOp.getResponseHeader(X_MS_CLIENT_TRANSACTION_ID))
           .describedAs("Client transaction ID should be equal to the one set in the header")
           .isEqualTo(clientTransactionId[0]);
@@ -2182,11 +2182,11 @@ public class ITestAzureBlobFileSystemCreate extends
       final AbfsHttpOperation getPathStatusOp =
           abfsDfsClient.getPathStatus(testPath.toUri().getPath(), false,
               getTestTracingContext(fs, true), null).getResult();
-      Assertions.assertThat(
+      assertThat(
               getPathStatusOp.getResponseHeader(X_MS_CLIENT_TRANSACTION_ID))
           .describedAs("Client transaction ID should be set during create")
           .isNotNull();
-      Assertions.assertThat(
+      assertThat(
               getPathStatusOp.getResponseHeader(X_MS_CLIENT_TRANSACTION_ID))
           .describedAs("Client transaction ID should be equal to the one set in the header")
           .isEqualTo(clientTransactionId[0]);
@@ -2214,23 +2214,23 @@ public class ITestAzureBlobFileSystemCreate extends
       mockAddClientTransactionIdToHeader(abfsDfsClient, clientTransactionId);
       mockRetriedRequest(abfsDfsClient, new ArrayList<>());
       boolean[] flag = new boolean[1];
-      Mockito.doAnswer(getPathStatus -> {
+      doAnswer(getPathStatus -> {
         if (!flag[0]) {
           flag[0] = true;
           throw new AbfsRestOperationException(HTTP_CLIENT_TIMEOUT, "", "", new Exception());
         }
         return getPathStatus.callRealMethod();
       }).when(abfsDfsClient).getPathStatus(
-          Mockito.nullable(String.class), Mockito.nullable(Boolean.class),
-          Mockito.nullable(TracingContext.class),
-          Mockito.nullable(ContextEncryptionAdapter.class));
+          nullable(String.class), nullable(Boolean.class),
+          nullable(TracingContext.class),
+          nullable(ContextEncryptionAdapter.class));
 
       final Path nonOverwriteFile = new Path(
           "/NonOverwriteTest_FileName_" + UUID.randomUUID());
       String errorMessage = intercept(AbfsDriverException.class,
           () -> fs.create(nonOverwriteFile, false)).getErrorMessage();
 
-      Assertions.assertThat(errorMessage)
+      assertThat(errorMessage)
           .describedAs("getPathStatus should fail while recovering")
           .contains(ERR_CREATE_RECOVERY);
     }
@@ -2244,13 +2244,13 @@ public class ITestAzureBlobFileSystemCreate extends
    * @return A mocked {@link AbfsDfsClient} instance associated with the provided file system.
    */
   private AbfsDfsClient mockIngressClientHandler(AzureBlobFileSystem fs) {
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-    AbfsClientHandler clientHandler = Mockito.spy(store.getClientHandler());
-    AbfsDfsClient abfsDfsClient = (AbfsDfsClient) Mockito.spy(
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+    AbfsClientHandler clientHandler = spy(store.getClientHandler());
+    AbfsDfsClient abfsDfsClient = (AbfsDfsClient) spy(
         clientHandler.getClient());
     fs.getAbfsStore().setClient(abfsDfsClient);
     fs.getAbfsStore().setClientHandler(clientHandler);
-    Mockito.doReturn(abfsDfsClient).when(clientHandler).getIngressClient();
+    doReturn(abfsDfsClient).when(clientHandler).getIngressClient();
     return abfsDfsClient;
   }
 
@@ -2277,12 +2277,12 @@ public class ITestAzureBlobFileSystemCreate extends
               throws AbfsRestOperationException {
             if (count == 0) {
               count = 1;
-              AbfsHttpOperation op = Mockito.mock(AbfsHttpOperation.class);
-              Mockito.doReturn(HTTP_METHOD_PUT).when(op).getMethod();
-              Mockito.doReturn(EMPTY_STRING).when(op).getStorageErrorMessage();
-              Mockito.doReturn(true).when(mockedObj).hasResult();
-              Mockito.doReturn(op).when(mockedObj).getResult();
-              Mockito.doReturn(HTTP_CONFLICT).when(op).getStatusCode();
+              AbfsHttpOperation op = mock(AbfsHttpOperation.class);
+              doReturn(HTTP_METHOD_PUT).when(op).getMethod();
+              doReturn(EMPTY_STRING).when(op).getStorageErrorMessage();
+              doReturn(true).when(mockedObj).hasResult();
+              doReturn(op).when(mockedObj).getResult();
+              doReturn(HTTP_CONFLICT).when(op).getStatusCode();
               headers.addAll(mockedObj.getRequestHeaders());
               throw new AbfsRestOperationException(HTTP_CONFLICT,
                   AzureServiceErrorCode.PATH_CONFLICT.getErrorCode(), EMPTY_STRING,

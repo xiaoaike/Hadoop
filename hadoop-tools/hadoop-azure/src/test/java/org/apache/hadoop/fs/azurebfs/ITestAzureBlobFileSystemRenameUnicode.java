@@ -20,12 +20,10 @@ package org.apache.hadoop.fs.azurebfs;
 
 import java.util.Arrays;
 
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-
 import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.Path;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.apache.hadoop.fs.contract.ContractTestUtils.assertIsDirectory;
 import static org.apache.hadoop.fs.contract.ContractTestUtils.assertIsFile;
@@ -37,20 +35,15 @@ import static org.apache.hadoop.fs.contract.ContractTestUtils.assertRenameOutcom
 /**
  * Parameterized test of rename operations of unicode paths.
  */
-@RunWith(Parameterized.class)
 public class ITestAzureBlobFileSystemRenameUnicode extends
     AbstractAbfsIntegrationTest {
 
-  @Parameterized.Parameter
   public String srcDir;
 
-  @Parameterized.Parameter(1)
   public String destDir;
 
-  @Parameterized.Parameter(2)
   public String filename;
 
-  @Parameterized.Parameters
   public static Iterable<Object[]> params() {
     return Arrays.asList(
         new Object[][]{
@@ -69,12 +62,22 @@ public class ITestAzureBlobFileSystemRenameUnicode extends
   public ITestAzureBlobFileSystemRenameUnicode() throws Exception {
   }
 
+  public void initITestAzureBlobFileSystemRenameUnicode(String pSrcDir,
+      String pDestDir, String pFilename) {
+    this.srcDir = pSrcDir;
+    this.destDir = pDestDir;
+    this.filename = pFilename;
+  }
+
   /**
    * Known issue: ListStatus operation to folders/files whose name contains '?' will fail.
    * This is because Auto rest client didn't encode '?' in the uri query parameters
    */
-  @Test
-  public void testRenameFileUsingUnicode() throws Exception {
+  @ParameterizedTest
+  @MethodSource("params")
+  public void testRenameFileUsingUnicode(String pSrcDir,
+      String pDestDir, String pFilename) throws Exception {
+    initITestAzureBlobFileSystemRenameUnicode(pSrcDir, pDestDir, pFilename);
     final AzureBlobFileSystem fs = getFileSystem();
     Path folderPath1 = path(srcDir);
     assertMkdirs(fs, folderPath1);
@@ -92,9 +95,8 @@ public class ITestAzureBlobFileSystemRenameUnicode extends
 
     FileStatus[] fileStatus = fs.listStatus(folderPath2);
     assertNotNull(fileStatus);
-    assertTrue(
-        "Empty listing returned from listStatus(\"" + folderPath2 + "\")",
-        fileStatus.length > 0);
+    assertTrue(fileStatus.length > 0,
+       "Empty listing returned from listStatus(\"" + folderPath2 + "\")");
     assertEquals(fileStatus[0].getPath().getName(), filename);
   }
 }
