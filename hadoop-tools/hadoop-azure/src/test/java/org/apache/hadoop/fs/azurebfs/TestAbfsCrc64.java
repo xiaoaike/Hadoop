@@ -18,11 +18,9 @@
 package org.apache.hadoop.fs.azurebfs;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.fs.azurebfs.utils.CRC64;
-
 /**
  * Test for Crc64 in AzureBlobFileSystem, notice that ABFS CRC64 has its own polynomial.
  * */

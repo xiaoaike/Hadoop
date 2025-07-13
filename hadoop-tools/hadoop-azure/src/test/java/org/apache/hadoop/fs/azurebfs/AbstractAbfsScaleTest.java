@@ -45,6 +45,11 @@ public class AbstractAbfsScaleTest extends AbstractAbfsIntegrationTest  {
   }
 
   @Override
+  protected int getTestTimeoutMillis() {
+    return AzureTestConstants.SCALE_TEST_TIMEOUT_MILLIS;
+  }
+
+  @Override
   public void setup() throws Exception {
     super.setup();
     LOG.debug("Scale test operation count = {}", getOperationCount());

@@ -72,6 +72,6 @@ public class TestCustomOauthTokenProvider extends AbstractAbfsTestWithTimeout {
         "date wrong: " + expiry);
     // once closed, the UA state changes.
     provider.close();
-    assertEquals( CLOSED, provider.getUserAgentSuffix(), "User agent");
+    assertEquals(CLOSED, provider.getUserAgentSuffix(), "User agent");
   }
 }

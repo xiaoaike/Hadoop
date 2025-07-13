@@ -158,8 +158,9 @@ public class ITestAbfsIdentityTransformer extends AbstractAbfsScaleTest{
     // Disable $supeuser replacement
     config.setBoolean(FS_AZURE_SKIP_SUPER_USER_REPLACEMENT, true);
     identityTransformer = getTransformerWithCustomizedIdentityConfig(config);
-    assertEquals(
-           SUPER_USER, identityTransformer.transformIdentityForGetRequest(SUPER_USER, true, localUser), "$superuser should not be replaced");
+    assertEquals(SUPER_USER,
+        identityTransformer.transformIdentityForGetRequest(SUPER_USER, true, localUser),
+        "$superuser should not be replaced");
   }
 
   @Test
