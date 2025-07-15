@@ -128,7 +128,8 @@ public class ITestAbfsReadFooterMetrics extends AbstractAbfsScaleTest {
   private void assertMetricsEquality(AzureBlobFileSystem fs, String expectedMetrics) {
     AbfsReadFooterMetrics actualMetrics = fs.getAbfsClient().getAbfsCounters().getAbfsReadFooterMetrics();
     assertNotNull(actualMetrics, "AbfsReadFooterMetrics is null");
-    assertEquals("The computed metrics differs from the actual metrics", expectedMetrics, actualMetrics.toString());
+    assertEquals(expectedMetrics, actualMetrics.toString(),
+        "The computed metrics differs from the actual metrics");
   }
 
   /**

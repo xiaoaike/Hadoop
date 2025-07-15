@@ -20,6 +20,7 @@ package org.apache.hadoop.fs.azurebfs.services;
 
 import java.io.IOException;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.fs.FSDataInputStream;
@@ -39,6 +40,7 @@ public class ITestAbfsUnbuffer extends AbstractAbfsIntegrationTest {
   public ITestAbfsUnbuffer() throws Exception {
   }
 
+  @BeforeEach
   @Override
   public void setup() throws Exception {
     super.setup();

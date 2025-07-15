@@ -60,6 +60,7 @@ import org.apache.hadoop.fs.permission.FsPermission;
 import org.apache.hadoop.test.GenericTestUtils;
 import org.apache.hadoop.test.LambdaTestUtils;
 import org.apache.hadoop.util.Lists;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -527,6 +528,7 @@ public class ITestAbfsCustomEncryption extends AbstractAbfsIntegrationTest {
     return fs;
   }
 
+  @AfterEach
   @Override
   public void teardown() throws Exception {
     super.teardown();

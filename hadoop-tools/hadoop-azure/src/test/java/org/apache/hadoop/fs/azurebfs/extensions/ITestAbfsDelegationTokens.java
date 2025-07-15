@@ -25,6 +25,7 @@ import java.io.PrintStream;
 import java.net.URI;
 
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
@@ -124,6 +125,7 @@ public class ITestAbfsDelegationTokens extends AbstractAbfsIntegrationTest {
    * Cleanup removes cached filesystems and the last instance of the
    * StubDT manager.
    */
+  @AfterEach
   @Override
   public void teardown() throws Exception {
     // clean up all of alice's instances.
@@ -262,12 +264,14 @@ public class ITestAbfsDelegationTokens extends AbstractAbfsIntegrationTest {
         new Text(serviceName));
 
     assertEquals(StubAbfsTokenIdentifier.TOKEN_KIND, token.getKind(), "Token Kind in " + token);
-    assertEquals("Token Service Kind in " + token, tokenService, token.getService().toString());
+    assertEquals(tokenService, token.getService().toString(),
+        "Token Service Kind in " + token);
 
     StubAbfsTokenIdentifier abfsId = (StubAbfsTokenIdentifier)
         token.decodeIdentifier();
     LOG.info("Created token {}", abfsId);
-    assertEquals("token URI in " + abfsId, tokenService, abfsId.getUri().toString());
+    assertEquals(tokenService, abfsId.getUri().toString(),
+        "token URI in " + abfsId);
     return abfsId;
   }
 
