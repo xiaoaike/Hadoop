@@ -411,6 +411,16 @@ public class DFSStripedOutputStream extends DFSOutputStream
     return newFailed;
   }
 
+  private Set<StripedDataStreamer> checkStreamersWithThrowIOException() {
+    Set<StripedDataStreamer> newFailed = new HashSet<>();
+    for(StripedDataStreamer s : streamers) {
+      if (!s.isHealthy() && !failedStreamers.contains(s)) {
+        newFailed.add(s);
+      }
+    }
+    return newFailed;
+  }
+
   private void closeAllStreamers() {
     // The write has failed, Close all the streamers.
     for (StripedDataStreamer streamer : streamers) {
@@ -546,6 +556,25 @@ public class DFSStripedOutputStream extends DFSOutputStream
         currentBlockGroup.getNumBytes() == blockSize * numDataBlocks;
   }
 
+  private boolean shouldEndBlockGroupInAdvance() {
+    Set<StripedDataStreamer> newFailed = checkStreamersWithThrowIOException();
+    boolean overFailedStreamer = failedStreamers.size() + newFailed.size() >= numAllBlocks - numDataBlocks - 1;
+    boolean stripeFull = currentBlockGroup.getNumBytes() > 0 &&
+        currentBlockGroup.getNumBytes() % ((long) numDataBlocks * cellSize) == 0;
+    return overFailedStreamer && stripeFull;
+  }
+
+  @Override
+  void endBlock() throws IOException {
+    if (getStreamer().getBytesCurBlock() == blockSize || getStreamer().isEndBlockFlag()) {
+      setCurrentPacketToEmpty();
+      enqueueCurrentPacket();
+      getStreamer().setBytesCurBlock(0);
+      getStreamer().setEndBlockFlag(false);
+      lastFlushOffset = 0;
+    }
+  }
+
   @Override
   protected synchronized void writeChunk(byte[] bytes, int offset, int len,
       byte[] checksum, int ckoff, int cklen) throws IOException {
@@ -553,7 +582,7 @@ public class DFSStripedOutputStream extends DFSOutputStream
     final int pos = cellBuffers.addTo(index, bytes, offset, len);
     final boolean cellFull = pos == cellSize;
 
-    if (currentBlockGroup == null || shouldEndBlockGroup()) {
+    if (currentBlockGroup == null || shouldEndBlockGroup() || shouldEndBlockGroupInAdvance()) {
       // the incoming data should belong to a new block. Allocate a new block.
       allocateNewBlock();
     }
@@ -583,13 +612,14 @@ public class DFSStripedOutputStream extends DFSOutputStream
         next = 0;
 
         // if this is the end of the block group, end each internal block
-        if (shouldEndBlockGroup()) {
+        if (shouldEndBlockGroup() || shouldEndBlockGroupInAdvance()) {
           flushAllInternals();
           checkStreamerFailures(false);
           for (int i = 0; i < numAllBlocks; i++) {
             final StripedDataStreamer s = setCurrentStreamer(i);
             if (s.isHealthy()) {
               try {
+                getStreamer().setEndBlockFlag(true);
                 endBlock();
               } catch (IOException ignored) {}
             }
