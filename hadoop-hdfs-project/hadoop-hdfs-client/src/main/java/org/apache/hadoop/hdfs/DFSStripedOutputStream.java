@@ -283,6 +283,7 @@ public class DFSStripedOutputStream extends DFSOutputStream
   private CompletionService<Void> flushAllExecutorCompletionService;
   private int blockGroupIndex;
   private long datanodeRestartTimeout;
+  private boolean endBlockGroupInAdvance;
 
   /** Construct a new output stream for creating a file. */
   DFSStripedOutputStream(DFSClient dfsClient, String src, HdfsFileStatus stat,
@@ -558,9 +559,13 @@ public class DFSStripedOutputStream extends DFSOutputStream
 
   private boolean shouldEndBlockGroupInAdvance() {
     Set<StripedDataStreamer> newFailed = checkStreamersWithThrowIOException();
-    boolean overFailedStreamer = failedStreamers.size() + newFailed.size() >= numAllBlocks - numDataBlocks - 1;
+    boolean overFailedStreamer = failedStreamers.size() + newFailed.size() >=
+        (numAllBlocks - numDataBlocks - 1);
     boolean stripeFull = currentBlockGroup.getNumBytes() > 0 &&
         currentBlockGroup.getNumBytes() % ((long) numDataBlocks * cellSize) == 0;
+    if (overFailedStreamer && stripeFull) {
+      this.endBlockGroupInAdvance = true;
+    }
     return overFailedStreamer && stripeFull;
   }
 
@@ -582,8 +587,9 @@ public class DFSStripedOutputStream extends DFSOutputStream
     final int pos = cellBuffers.addTo(index, bytes, offset, len);
     final boolean cellFull = pos == cellSize;
 
-    if (currentBlockGroup == null || shouldEndBlockGroup() || shouldEndBlockGroupInAdvance()) {
-      // the incoming data should belong to a new block. Allocate a new block.
+    if (currentBlockGroup == null || shouldEndBlockGroup() || endBlockGroupInAdvance) {
+      this.endBlockGroupInAdvance = false;
+      // The incoming data should belong to a new block. Allocate a new block.
       allocateNewBlock();
     }
 
