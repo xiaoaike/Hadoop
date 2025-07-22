@@ -56,8 +56,8 @@ public class ITestAbfsUnbuffer extends AbstractAbfsIntegrationTest {
     // Open file, read half the data, and then call unbuffer
     try (FSDataInputStream inputStream = getFileSystem().open(dest)) {
       assertTrue(inputStream.getWrappedStream() instanceof AbfsInputStream,
-          "unexpected stream type " +
-          inputStream.getWrappedStream().getClass().getSimpleName());
+          "unexpected stream type "
+          + inputStream.getWrappedStream().getClass().getSimpleName());
       readAndAssertBytesRead(inputStream, 8);
       assertFalse(isBufferNull(inputStream),
           "AbfsInputStream buffer should not be null");

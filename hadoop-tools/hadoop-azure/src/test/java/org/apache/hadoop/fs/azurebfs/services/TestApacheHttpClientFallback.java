@@ -40,8 +40,6 @@ import static org.apache.hadoop.fs.azurebfs.constants.AbfsHttpConstants.JDK_IMPL
 import static org.apache.hadoop.fs.azurebfs.constants.FileSystemConfigurations.DEFAULT_APACHE_HTTP_CLIENT_MAX_IO_EXCEPTION_RETRIES;
 import static org.apache.hadoop.fs.azurebfs.constants.HttpOperationType.APACHE_HTTP_CLIENT;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
-import static org.assertj.core.api.Assertions.assertThat;
-
 
 public class TestApacheHttpClientFallback extends AbstractAbfsTestWithTimeout {
 

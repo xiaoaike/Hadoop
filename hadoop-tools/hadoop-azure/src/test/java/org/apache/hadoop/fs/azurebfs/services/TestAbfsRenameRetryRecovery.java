@@ -144,8 +144,8 @@ public class TestAbfsRenameRetryRecovery extends AbstractAbfsIntegrationTest {
         .isSameAs(recoveredMetaDataIncompleteResult);
     // Verify Incomplete metadata state happened for our second rename call.
     assertTrue(resultOfSecondRenameCall.isIncompleteMetadataState(),
-        "Metadata incomplete state should be true if a rename is " +
-        "retried after no Parent directory is found");
+        "Metadata incomplete state should be true if a rename is "
+        + "retried after no Parent directory is found");
 
 
     // Verify renamePath occurred two times implying a retry was attempted.
