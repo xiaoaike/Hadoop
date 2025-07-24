@@ -412,7 +412,7 @@ public class DFSStripedOutputStream extends DFSOutputStream
     return newFailed;
   }
 
-  private Set<StripedDataStreamer> checkStreamersWithThrowIOException() {
+  private Set<StripedDataStreamer> checkStreamersWithoutThrowException() {
     Set<StripedDataStreamer> newFailed = new HashSet<>();
     for(StripedDataStreamer s : streamers) {
       if (!s.isHealthy() && !failedStreamers.contains(s)) {
@@ -558,15 +558,17 @@ public class DFSStripedOutputStream extends DFSOutputStream
   }
 
   private boolean shouldEndBlockGroupInAdvance() {
-    Set<StripedDataStreamer> newFailed = checkStreamersWithThrowIOException();
+    Set<StripedDataStreamer> newFailed = checkStreamersWithoutThrowException();
     boolean overFailedStreamer = failedStreamers.size() + newFailed.size() >=
         (numAllBlocks - numDataBlocks - 1);
     boolean stripeFull = currentBlockGroup.getNumBytes() > 0 &&
         currentBlockGroup.getNumBytes() % ((long) numDataBlocks * cellSize) == 0;
     if (overFailedStreamer && stripeFull) {
+      LOG.info("Block group {} ends in advance.", currentBlockGroup);
       this.endBlockGroupInAdvance = true;
+      return true;
     }
-    return overFailedStreamer && stripeFull;
+    return false;
   }
 
   @Override
