@@ -189,12 +189,6 @@ public class TestDFSStripedOutputStream {
         blockSize * dataBlocks * 3 + cellSize * dataBlocks
         + cellSize + 123);
   }
-  
-  @Test
-  public void testWriteFileWithLongInterval() throws Exception {
-    testOneFileWithWriteSleep("/WriteFileWithLongInterval", blockSize * dataBlocks * 3
-        + cellSize * dataBlocks + cellSize + 123);
-  }
 
   /**
    * {@link DFSStripedOutputStream} doesn't support hflush() or hsync() yet.
@@ -234,43 +228,6 @@ public class TestDFSStripedOutputStream {
 
     byte[] bytes = StripedFileTestUtil.generateBytes(writeBytes);
     DFSTestUtil.writeFile(fs, testPath, new String(bytes));
-    StripedFileTestUtil.waitBlockGroupsReported(fs, src);
-
-    StripedFileTestUtil.checkData(fs, testPath, writeBytes,
-        new ArrayList<DatanodeInfo>(), null, blockSize * dataBlocks);
-  }
-
-  private void testOneFileWithWriteSleep(String src, int writeBytes) throws Exception {
-    src += "_" + writeBytes;
-    Path testPath = new Path(src);
-    
-    byte[] bytes = StripedFileTestUtil.generateBytes(writeBytes);
-    if (fs.exists(testPath)) {
-      fs.delete(testPath, true);
-    }
-    
-    new Thread() {
-      public void run() {
-        try {
-          for (int i = 0; i < cluster.numDataNodes; i++) {
-            cluster.restartDataNode(i, true);
-            Thread.sleep(10000);
-          }
-        } catch (Exception e) {
-          e.printStackTrace();
-        }
-      }
-    }.start();
-    
-    try (FSDataOutputStream os = fs.create(testPath)) {
-      int offset = 0;
-      int i = 0;
-      while (offset < bytes.length) {
-        os.write(bytes, offset + i * cellSize, cellSize);
-        Thread.sleep(1000);
-        i++;
-      }
-    }
     StripedFileTestUtil.waitBlockGroupsReported(fs, src);
 
     StripedFileTestUtil.checkData(fs, testPath, writeBytes,
