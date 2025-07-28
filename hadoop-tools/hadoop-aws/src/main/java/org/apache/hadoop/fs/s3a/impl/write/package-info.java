@@ -19,4 +19,7 @@
 /**
  * Classes related to writing objects.
  */
+@InterfaceAudience.Private
 package org.apache.hadoop.fs.s3a.impl.write;
+
+import org.apache.hadoop.classification.InterfaceAudience;

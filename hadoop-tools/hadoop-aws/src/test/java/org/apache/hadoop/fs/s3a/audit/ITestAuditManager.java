@@ -93,7 +93,7 @@ public class ITestAuditManager extends AbstractS3ACostTest {
 
     // this will be out of span
     final WriteOperationHelper writer
-        = fs.getWriteOperationHelper();
+        = fs.createWriteOperationHelper(fs.getActiveAuditSpan());
 
     // which can be verified
     Assertions.assertThat(writer.getAuditSpan())
