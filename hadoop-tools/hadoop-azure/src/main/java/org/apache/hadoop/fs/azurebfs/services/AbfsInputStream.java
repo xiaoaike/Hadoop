@@ -813,6 +813,10 @@ public class AbfsInputStream extends FSInputStream implements CanUnbuffer,
     return inputStreamId;
   }
 
+  public String getETag() {
+    return eTag;
+  }
+
   /**
    * Getter for AbfsInputStreamStatistics.
    *
@@ -908,6 +912,10 @@ public class AbfsInputStream extends FSInputStream implements CanUnbuffer,
   @VisibleForTesting
   long getLimit() {
     return this.limit;
+  }
+
+  boolean isFirstRead() {
+    return this.firstRead;
   }
 
   @VisibleForTesting
