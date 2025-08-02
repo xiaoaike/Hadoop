@@ -61,6 +61,7 @@ public class TestArnResource extends HadoopTestBase {
       assertEquals(accessPoint, resource.getName(), "Access Point name does not match");
       assertEquals(MOCK_ACCOUNT, resource.getOwnerAccountId(), "Account Id does not match");
       assertEquals(region, resource.getRegion(), "Region does not match");
+      assertEquals("s3", resource.getService(), "Service does not match");
     }
   }
 
@@ -88,6 +89,27 @@ public class TestArnResource extends HadoopTestBase {
     assertThat(accessPoint.getEndpoint())
         .describedAs("Endpoint has invalid format. Access Point requests will not work")
         .isEqualTo(expected);
+  }
+
+  @Test
+  public void makeSureS3ExpressEndpointHasTheCorrectFormat() {
+    ArnResource accessPoint = getArnResourceFrom("aws", "s3express", "us-west-2", MOCK_ACCOUNT,
+        "test--usw2-az1--xa-s3");
+    String expected = "s3express-usw2-az1.us-west-2.amazonaws.com";
+
+    assertThat(accessPoint.getEndpoint())
+        .describedAs("Endpoint has invalid format. Access Point requests will not work")
+        .isEqualTo(expected);
+  }
+
+  @Test
+  public void getEndpointFromInvalidS3ExpressAccessPointNameMustThrow() throws Exception {
+    ArnResource accessPoint = getArnResourceFrom("aws", "s3express", "us-west-2", MOCK_ACCOUNT,
+        "test");
+    describe("Using an invalid access point name format must throw when getting an endpoint.");
+
+    intercept(IllegalArgumentException.class, () ->
+        accessPoint.getEndpoint());
   }
 
   @Test
