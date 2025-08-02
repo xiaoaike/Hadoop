@@ -46,6 +46,9 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import static java.util.concurrent.TimeUnit.*;
@@ -73,6 +76,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.concurrent.AtomicInitializer;
 import org.apache.hadoop.conf.Configuration.IntegerRanges;
 import org.apache.hadoop.fs.FileUtil;
 import org.apache.hadoop.fs.Path;
@@ -2768,5 +2772,28 @@ public class TestConfiguration {
     Thread.sleep(1000); //give enough time for threads to run
 
     assertFalse(exceptionOccurred.get(), "ConcurrentModificationException occurred");
+  }
+
+  @Test
+  public void testReloadingCanBeDisabled() {
+    try {
+      AtomicInteger reloadCount = new AtomicInteger(0);
+      Configuration config = new Configuration() {
+        @Override
+        public synchronized void reloadConfiguration() {
+          reloadCount.incrementAndGet();
+        }
+      };
+      assertThat(reloadCount.get(), is(0));
+      Configuration.reloadExistingConfigurations();
+      assertThat(reloadCount.get(), is(1));
+      Configuration.setConfigurationRegistryEnabled(false);
+      assertThat(reloadCount.get(), is(1));
+      Configuration.reloadExistingConfigurations();
+      assertThat(reloadCount.get(), is(1));
+
+    } finally {
+      Configuration.setConfigurationRegistryEnabled(true);
+    }
   }
 }
