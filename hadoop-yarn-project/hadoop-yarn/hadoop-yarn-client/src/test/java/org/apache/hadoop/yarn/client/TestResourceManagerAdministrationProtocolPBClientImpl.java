@@ -107,7 +107,7 @@ public class TestResourceManagerAdministrationProtocolPBClientImpl {
     assertTrue(rmStarted, "ResourceManager failed to start up.");
 
     LOG.info("ResourceManager RMAdmin address: {}.",
-            configuration.get(YarnConfiguration.RM_ADMIN_ADDRESS));
+        configuration.get(YarnConfiguration.RM_ADMIN_ADDRESS));
 
     client = new ResourceManagerAdministrationProtocolPBClientImpl(1L,
             getProtocolAddress(configuration), configuration);
