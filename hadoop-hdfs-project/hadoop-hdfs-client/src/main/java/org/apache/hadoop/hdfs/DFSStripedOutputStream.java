@@ -283,6 +283,7 @@ public class DFSStripedOutputStream extends DFSOutputStream
   private CompletionService<Void> flushAllExecutorCompletionService;
   private int blockGroupIndex;
   private long datanodeRestartTimeout;
+  private boolean endBlockGroupInAdvance;
 
   /** Construct a new output stream for creating a file. */
   DFSStripedOutputStream(DFSClient dfsClient, String src, HdfsFileStatus stat,
@@ -407,6 +408,16 @@ public class DFSStripedOutputStream extends DFSOutputStream
       throw new IOException("Failed: the number of failed blocks = "
           + failCount + " > the number of parity blocks = "
           + (numAllBlocks - numDataBlocks));
+    }
+    return newFailed;
+  }
+
+  private Set<StripedDataStreamer> checkStreamersWithoutThrowException() {
+    Set<StripedDataStreamer> newFailed = new HashSet<>();
+    for(StripedDataStreamer s : streamers) {
+      if (!s.isHealthy() && !failedStreamers.contains(s)) {
+        newFailed.add(s);
+      }
     }
     return newFailed;
   }
@@ -546,6 +557,31 @@ public class DFSStripedOutputStream extends DFSOutputStream
         currentBlockGroup.getNumBytes() == blockSize * numDataBlocks;
   }
 
+  private boolean shouldEndBlockGroupInAdvance() {
+    Set<StripedDataStreamer> newFailed = checkStreamersWithoutThrowException();
+    boolean overFailedStreamer = failedStreamers.size() + newFailed.size() >=
+        (numAllBlocks - numDataBlocks - 1);
+    boolean stripeFull = currentBlockGroup.getNumBytes() > 0 &&
+        currentBlockGroup.getNumBytes() % ((long) numDataBlocks * cellSize) == 0;
+    if (overFailedStreamer && stripeFull) {
+      LOG.info("Block group {} ends in advance.", currentBlockGroup);
+      this.endBlockGroupInAdvance = true;
+      return true;
+    }
+    return false;
+  }
+
+  @Override
+  void endBlock() throws IOException {
+    if (getStreamer().getBytesCurBlock() == blockSize || getStreamer().isEndBlockFlag()) {
+      setCurrentPacketToEmpty();
+      enqueueCurrentPacket();
+      getStreamer().setBytesCurBlock(0);
+      getStreamer().setEndBlockFlag(false);
+      lastFlushOffset = 0;
+    }
+  }
+
   @Override
   protected synchronized void writeChunk(byte[] bytes, int offset, int len,
       byte[] checksum, int ckoff, int cklen) throws IOException {
@@ -553,8 +589,9 @@ public class DFSStripedOutputStream extends DFSOutputStream
     final int pos = cellBuffers.addTo(index, bytes, offset, len);
     final boolean cellFull = pos == cellSize;
 
-    if (currentBlockGroup == null || shouldEndBlockGroup()) {
-      // the incoming data should belong to a new block. Allocate a new block.
+    if (currentBlockGroup == null || shouldEndBlockGroup() || endBlockGroupInAdvance) {
+      this.endBlockGroupInAdvance = false;
+      // The incoming data should belong to a new block. Allocate a new block.
       allocateNewBlock();
     }
 
@@ -583,13 +620,14 @@ public class DFSStripedOutputStream extends DFSOutputStream
         next = 0;
 
         // if this is the end of the block group, end each internal block
-        if (shouldEndBlockGroup()) {
+        if (shouldEndBlockGroup() || shouldEndBlockGroupInAdvance()) {
           flushAllInternals();
           checkStreamerFailures(false);
           for (int i = 0; i < numAllBlocks; i++) {
             final StripedDataStreamer s = setCurrentStreamer(i);
             if (s.isHealthy()) {
               try {
+                getStreamer().setEndBlockFlag(true);
                 endBlock();
               } catch (IOException ignored) {}
             }
