@@ -295,12 +295,6 @@
     "centos:7": "make",
     "centos:8": "make"
   },
-  "maven": {
-    "debian:10": "maven",
-    "ubuntu:focal": "maven",
-    "ubuntu:noble": "maven",
-    "ubuntu:focal::arch64": "maven"
-  },
   "java": {
     "debian:10": "openjdk-11-jdk",
     "ubuntu:focal": [
