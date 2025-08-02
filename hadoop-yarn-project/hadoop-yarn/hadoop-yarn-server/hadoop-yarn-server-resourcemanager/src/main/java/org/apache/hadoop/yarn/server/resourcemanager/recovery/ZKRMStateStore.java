@@ -857,9 +857,11 @@ public class ZKRMStateStore extends RMStateStore {
       LOG.debug("Application state data size for {} is {}",
           appId, appStateData.length);
 
-      throw new StoreLimitException("Application " + appId
-          + " exceeds the maximum allowed size for application data. "
-          + "See yarn.resourcemanager.zk-max-znode-size.bytes.");
+      throw new StoreLimitException("Application " + appId.toString()
+              + " exceeds the maximum allowed size for application data. "
+              + "The length is " + appStateData.length
+              + ", The node update path is " + nodeCreatePath
+              + ". Current yarn.resourcemanager.zk-max-znode-size.bytes is " + zknodeLimit);
     }
     opDurations.addStoreApplicationStateCallDuration(clock.getTime() - start);
   }
@@ -896,16 +898,33 @@ public class ZKRMStateStore extends RMStateStore {
 
     byte[] appStateData = appStateDataPB.getProto().toByteArray();
 
-    if (pathExists) {
-      zkManager.safeSetData(nodeUpdatePath, appStateData, -1, zkAcl,
-          fencingNodePath);
+    if (appStateData.length <= zknodeLimit) {
+      if (pathExists) {
+        zkManager.safeSetData(nodeUpdatePath, appStateData, -1, zkAcl,
+            fencingNodePath);
+      } else {
+        zkManager.safeCreate(nodeUpdatePath, appStateData, zkAcl,
+            CreateMode.PERSISTENT, zkAcl, fencingNodePath);
+        LOG.debug("Path {} for {} didn't exist. Creating a new znode to update"
+            + " the application state.", nodeUpdatePath, appId);
+      }
+      opDurations.addUpdateApplicationStateCallDuration(clock.getTime() - start);
     } else {
-      zkManager.safeCreate(nodeUpdatePath, appStateData, zkAcl,
-          CreateMode.PERSISTENT, zkAcl, fencingNodePath);
-      LOG.debug("Path {} for {} didn't exist. Creating a new znode to update"
-          + " the application state.", nodeUpdatePath, appId);
+      if (LOG.isDebugEnabled()) {
+        LOG.debug("Application state data size for " + appId + " is "
+                + appStateData.length);
+      }
+      LOG.error("Application " + appId.toString()
+              + " exceeds the maximum allowed size for application data. "
+              + "The length is " + appStateData.length
+              + ", The node update path is " + nodeUpdatePath
+              + ". Current yarn.resourcemanager.zk-max-znode-size.bytes is " + zknodeLimit);
+      throw new StoreLimitException("Application " + appId.toString()
+              + " exceeds the maximum allowed size for application data. "
+              + "The length is " + appStateData.length
+              + ", The node update path is " + nodeUpdatePath
+              + ". Current yarn.resourcemanager.zk-max-znode-size.bytes is " + zknodeLimit);
     }
-    opDurations.addUpdateApplicationStateCallDuration(clock.getTime() - start);
   }
 
   /*
@@ -940,20 +959,54 @@ public class ZKRMStateStore extends RMStateStore {
 
     switch (operation) {
     case UPDATE:
-      if (exists(path)) {
-        zkManager.safeSetData(path, attemptStateData, -1, zkAcl,
-            fencingNodePath);
-      } else {
-        zkManager.safeCreate(path, attemptStateData, zkAcl,
-            CreateMode.PERSISTENT, zkAcl, fencingNodePath);
-        LOG.debug("Path {} for {} didn't exist. Created a new znode to update"
-            + " the application attempt state.", path, appAttemptId);
+      if (attemptStateData.length <= zknodeLimit) {
+        if (exists(path)) {
+          zkManager.safeSetData(path, attemptStateData, -1, zkAcl,
+                  fencingNodePath);
+        } else {
+          zkManager.safeCreate(path, attemptStateData, zkAcl,
+                  CreateMode.PERSISTENT, zkAcl, fencingNodePath);
+          LOG.debug("Path {} for {} didn't exist. Created a new znode to update"
+                  + " the application attempt state.", path, appAttemptId);
 
+        }
+      } else {
+        if (LOG.isDebugEnabled()) {
+          LOG.debug("Application state data size for " + appId + " is "
+                  + attemptStateData.length);
+        }
+        LOG.error("Application " + appId.toString()
+                + " exceeds the maximum allowed size for application data. "
+                + "The length is " + attemptStateData.length
+                + ", The node update path is " + path
+                + ". Current yarn.resourcemanager.zk-max-znode-size.bytes is " + zknodeLimit);
+        throw new StoreLimitException("Application " + appId.toString()
+                + " exceeds the maximum allowed size for application data. "
+                + "The length is " + attemptStateData.length
+                + ", The node update path is " + path
+                + ". Current yarn.resourcemanager.zk-max-znode-size.bytes is " + zknodeLimit);
       }
       break;
     case STORE:
-      zkManager.safeCreate(path, attemptStateData, zkAcl, CreateMode.PERSISTENT,
-          zkAcl, fencingNodePath);
+      if (attemptStateData.length <= zknodeLimit) {
+        zkManager.safeCreate(path, attemptStateData, zkAcl, CreateMode.PERSISTENT,
+                zkAcl, fencingNodePath);
+      } else {
+        if (LOG.isDebugEnabled()) {
+          LOG.debug("Application state data size for " + appId + " is "
+                  + attemptStateData.length);
+        }
+        LOG.error("Application " + appId.toString()
+                + " exceeds the maximum allowed size for application data. "
+                + "The length is " + attemptStateData.length
+                + ", The node update path is " + path
+                + ". Current yarn.resourcemanager.zk-max-znode-size.bytes is " + zknodeLimit);
+        throw new StoreLimitException("Application " + appId.toString()
+                + " exceeds the maximum allowed size for application data. "
+                + "The length is " + attemptStateData.length
+                + ", The node update path is " + path
+                + ". Current yarn.resourcemanager.zk-max-znode-size.bytes is " + zknodeLimit);
+      }
       break;
     case REMOVE:
       safeDeleteAndCheckNode(path, zkAcl, fencingNodePath);
