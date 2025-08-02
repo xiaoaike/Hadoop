@@ -26,9 +26,10 @@ import static org.apache.hadoop.yarn.server.resourcemanager.webapp.ActivitiesTes
 import static org.apache.hadoop.yarn.server.resourcemanager.webapp.ActivitiesTestUtils.getFirstSubNodeFromJson;
 import static org.apache.hadoop.yarn.server.resourcemanager.webapp.ActivitiesTestUtils.verifyNumberOfAllocations;
 import static org.apache.hadoop.yarn.server.resourcemanager.webapp.TestWebServiceUtil.createRM;
-import static org.apache.hadoop.yarn.server.resourcemanager.webapp.TestWebServiceUtil.createWebAppDescriptor;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.io.StringReader;
 import java.util.Arrays;
@@ -38,10 +39,16 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
+import javax.servlet.http.HttpServletRequest;
+import javax.servlet.http.HttpServletResponse;
+import javax.ws.rs.client.WebTarget;
+import javax.ws.rs.core.Application;
 import javax.ws.rs.core.MediaType;
+import javax.ws.rs.core.Response;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 
+import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.thirdparty.com.google.common.collect.ImmutableMap;
 import org.apache.hadoop.http.JettyUtils;
 import org.apache.hadoop.util.Sets;
@@ -56,12 +63,15 @@ import org.apache.hadoop.yarn.server.resourcemanager.MockNM;
 import org.apache.hadoop.yarn.server.resourcemanager.MockRM;
 import org.apache.hadoop.yarn.server.resourcemanager.MockRMAppSubmissionData;
 import org.apache.hadoop.yarn.server.resourcemanager.MockRMAppSubmitter;
+import org.apache.hadoop.yarn.server.resourcemanager.ResourceManager;
 import org.apache.hadoop.yarn.server.resourcemanager.nodelabels.RMNodeLabelsManager;
 import org.apache.hadoop.yarn.server.resourcemanager.rmapp.RMApp;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.activities.ActivityDiagnosticConstant;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.activities.ActivityState;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.CapacitySchedulerConfiguration;
+import org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.QueuePath;
 import org.apache.hadoop.yarn.util.resource.Resources;
+import org.apache.hadoop.yarn.webapp.GenericExceptionHandler;
 import org.apache.hadoop.yarn.webapp.JerseyTestBase;
 import org.apache.hadoop.yarn.webapp.WebServicesTestUtils;
 import org.codehaus.jettison.json.JSONArray;
@@ -79,8 +89,10 @@ import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
 import org.apache.hadoop.thirdparty.com.google.common.collect.ImmutableSet;
-import com.sun.jersey.api.client.ClientResponse;
-import com.sun.jersey.api.client.WebResource;
+import org.glassfish.jersey.internal.inject.AbstractBinder;
+import org.glassfish.jersey.jettison.JettisonFeature;
+import org.glassfish.jersey.server.ResourceConfig;
+import org.glassfish.jersey.test.TestProperties;
 
 @RunWith(Parameterized.class)
 public class TestRMWebServicesForCSWithPartitions extends JerseyTestBase {
@@ -97,15 +109,16 @@ public class TestRMWebServicesForCSWithPartitions extends JerseyTestBase {
   private static final String QUEUE_A = "Qa";
   private static final String LABEL_LY = "Ly";
   private static final String LABEL_LX = "Lx";
+  private static final QueuePath ROOT_QUEUE_PATH =
+      new QueuePath(CapacitySchedulerConfiguration.ROOT);
   private static final ImmutableSet<String> CLUSTER_LABELS =
       ImmutableSet.of(LABEL_LX, LABEL_LY, DEFAULT_PARTITION);
   private static final String DOT = ".";
   private static final double EPSILON = 1e-1f;
 
-  private static MockRM rm;
-  static private CapacitySchedulerConfiguration csConf;
-  static private YarnConfiguration conf;
-
+  private MockRM rm;
+  private CapacitySchedulerConfiguration csConf;
+  private YarnConfiguration conf;
   private final boolean legacyQueueMode;
 
   @Parameterized.Parameters(name = "{index}: legacy-queue-mode={0}")
@@ -115,111 +128,141 @@ public class TestRMWebServicesForCSWithPartitions extends JerseyTestBase {
 
   private MockNM nm1;
 
+  @Override
+  protected Application configure() {
+    ResourceConfig config = new ResourceConfig();
+    config.register(RMWebServices.class);
+    config.register(new JerseyBinder());
+    config.register(GenericExceptionHandler.class);
+    config.register(new JettisonFeature()).register(JAXBContextResolver.class);
+    forceSet(TestProperties.CONTAINER_PORT, JERSEY_RANDOM_PORT);
+    return config;
+  }
+
+  private class JerseyBinder extends AbstractBinder {
+    @Override
+    protected void configure() {
+
+      try {
+        csConf = new CapacitySchedulerConfiguration();
+        setupQueueConfiguration(csConf);
+        conf = new YarnConfiguration(csConf);
+        rm = createRM(conf);
+
+        Set<NodeLabel> labels = new HashSet<NodeLabel>();
+        labels.add(NodeLabel.newInstance(LABEL_LX));
+        labels.add(NodeLabel.newInstance(LABEL_LY));
+        try {
+          RMNodeLabelsManager nodeLabelManager =
+              rm.getRMContext().getNodeLabelManager();
+          nodeLabelManager.addToCluserNodeLabels(labels);
+        } catch (Exception e) {
+          Assert.fail();
+        }
+
+        rm.start();
+        rm.getRMContext().getNodeLabelManager().addLabelsToNode(ImmutableMap
+            .of(NodeId.newInstance("127.0.0.1", 0), Sets.newHashSet(LABEL_LX)));
+
+        nm1 = new MockNM("127.0.0.1:1234", 2 * 1024,
+        rm.getResourceTrackerService());
+        MockNM nm2 = new MockNM("127.0.0.2:1234", 2 * 1024, rm.getResourceTrackerService());
+        nm1.registerNode();
+        nm2.registerNode();
+
+        rm.getRMContext().getNodeLabelManager().addLabelsToNode(ImmutableMap
+            .of(NodeId.newInstance("127.0.0.2", 0), Sets.newHashSet(LABEL_LY)));
+
+        MockNM nm3 = new MockNM("127.0.0.2:1234", 128 * 1024, rm.getResourceTrackerService());
+        nm3.registerNode();
+
+        // Default partition
+        MockNM nm4 = new MockNM("127.0.0.3:1234", 128 * 1024, rm.getResourceTrackerService());
+        nm4.registerNode();
+
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getScheme()).thenReturn("http");
+        final HttpServletResponse response = mock(HttpServletResponse.class);
+        bind(rm).to(ResourceManager.class).named("rm");
+        bind(conf).to(Configuration.class).named("conf");
+        bind(request).to(HttpServletRequest.class);
+        bind(response).to(HttpServletResponse.class);
+
+      } catch (Exception e) {
+        throw new RuntimeException(e);
+      }
+    }
+  }
+
   private void setupQueueConfiguration(
       CapacitySchedulerConfiguration config) {
 
     config.setLegacyQueueModeEnabled(legacyQueueMode);
 
     // Define top-level queues
-    config.setQueues(CapacitySchedulerConfiguration.ROOT,
+    config.setQueues(ROOT_QUEUE_PATH,
         new String[] { QUEUE_A, QUEUE_B, QUEUE_C });
     String interMediateQueueC =
         CapacitySchedulerConfiguration.ROOT + "." + QUEUE_C;
-    config.setQueues(interMediateQueueC,
+    QueuePath interMediateQueueCPath = new QueuePath(interMediateQueueC);
+    config.setQueues(interMediateQueueCPath,
         new String[] { LEAF_QUEUE_C1, LEAF_QUEUE_C2 });
-    config.setCapacityByLabel(
-        CapacitySchedulerConfiguration.ROOT, LABEL_LX, 100);
-    config.setCapacityByLabel(
-        CapacitySchedulerConfiguration.ROOT, LABEL_LY, 100);
+    config.setCapacityByLabel(ROOT_QUEUE_PATH, LABEL_LX, 100);
+    config.setCapacityByLabel(ROOT_QUEUE_PATH, LABEL_LY, 100);
 
     String leafQueueA = CapacitySchedulerConfiguration.ROOT + "." + QUEUE_A;
-    config.setCapacity(leafQueueA, 30);
-    config.setMaximumCapacity(leafQueueA, 50);
+    QueuePath leafQueueAPath = new QueuePath(leafQueueA);
+    config.setCapacity(leafQueueAPath, 30);
+    config.setMaximumCapacity(leafQueueAPath, 50);
 
     String leafQueueB = CapacitySchedulerConfiguration.ROOT + "." + QUEUE_B;
-    config.setCapacity(leafQueueB, 30);
-    config.setMaximumCapacity(leafQueueB, 50);
+    QueuePath leafQueueBPath = new QueuePath(leafQueueB);
+    config.setCapacity(leafQueueBPath, 30);
+    config.setMaximumCapacity(leafQueueBPath, 50);
 
-    config.setCapacity(interMediateQueueC, 40);
-    config.setMaximumCapacity(interMediateQueueC, 50);
+    config.setCapacity(interMediateQueueCPath, 40);
+    config.setMaximumCapacity(interMediateQueueCPath, 50);
 
     String leafQueueC1 = interMediateQueueC + "." + LEAF_QUEUE_C1;
-    config.setCapacity(leafQueueC1, 50);
-    config.setMaximumCapacity(leafQueueC1, 60);
+    QueuePath leafQueueC1Path = new QueuePath(leafQueueC1);
+    config.setCapacity(leafQueueC1Path, 50);
+    config.setMaximumCapacity(leafQueueC1Path, 60);
 
     String leafQueueC2 = interMediateQueueC + "." + LEAF_QUEUE_C2;
-    config.setCapacity(leafQueueC2, 50);
-    config.setMaximumCapacity(leafQueueC2, 70);
+    QueuePath leafQueueC2Path = new QueuePath(leafQueueC2);
+    config.setCapacity(leafQueueC2Path, 50);
+    config.setMaximumCapacity(leafQueueC2Path, 70);
 
     // Define label specific configuration
     config.setAccessibleNodeLabels(
-        leafQueueA, ImmutableSet.of(DEFAULT_PARTITION));
-    config.setAccessibleNodeLabels(leafQueueB, ImmutableSet.of(LABEL_LX));
-    config.setAccessibleNodeLabels(interMediateQueueC,
+        leafQueueAPath, ImmutableSet.of(DEFAULT_PARTITION));
+    config.setAccessibleNodeLabels(leafQueueBPath, ImmutableSet.of(LABEL_LX));
+    config.setAccessibleNodeLabels(interMediateQueueCPath,
         ImmutableSet.of(LABEL_LX, LABEL_LY));
-    config.setAccessibleNodeLabels(leafQueueC1,
+    config.setAccessibleNodeLabels(leafQueueC1Path,
         ImmutableSet.of(LABEL_LX, LABEL_LY));
-    config.setAccessibleNodeLabels(leafQueueC2,
+    config.setAccessibleNodeLabels(leafQueueC2Path,
         ImmutableSet.of(LABEL_LX, LABEL_LY));
-    config.setDefaultNodeLabelExpression(leafQueueB, LABEL_LX);
-    config.setDefaultNodeLabelExpression(leafQueueC1, LABEL_LX);
-    config.setDefaultNodeLabelExpression(leafQueueC2, LABEL_LY);
+    config.setDefaultNodeLabelExpression(leafQueueBPath, LABEL_LX);
+    config.setDefaultNodeLabelExpression(leafQueueC1Path, LABEL_LX);
+    config.setDefaultNodeLabelExpression(leafQueueC2Path, LABEL_LY);
 
-    config.setCapacityByLabel(leafQueueB, LABEL_LX, 30);
-    config.setCapacityByLabel(interMediateQueueC, LABEL_LX, 70);
-    config.setCapacityByLabel(leafQueueC1, LABEL_LX, 40);
-    config.setCapacityByLabel(leafQueueC2, LABEL_LX, 60);
+    config.setCapacityByLabel(leafQueueBPath, LABEL_LX, 30);
+    config.setCapacityByLabel(interMediateQueueCPath, LABEL_LX, 70);
+    config.setCapacityByLabel(leafQueueC1Path, LABEL_LX, 40);
+    config.setCapacityByLabel(leafQueueC2Path, LABEL_LX, 60);
 
-    config.setCapacityByLabel(interMediateQueueC, LABEL_LY, 100);
-    config.setCapacityByLabel(leafQueueC1, LABEL_LY, 50);
-    config.setCapacityByLabel(leafQueueC2, LABEL_LY, 50);
-    config.setMaximumCapacityByLabel(leafQueueC1, LABEL_LY, 75);
-    config.setMaximumCapacityByLabel(leafQueueC2, LABEL_LY, 75);
+    config.setCapacityByLabel(interMediateQueueCPath, LABEL_LY, 100);
+    config.setCapacityByLabel(leafQueueC1Path, LABEL_LY, 50);
+    config.setCapacityByLabel(leafQueueC2Path, LABEL_LY, 50);
+    config.setMaximumCapacityByLabel(leafQueueC1Path, LABEL_LY, 75);
+    config.setMaximumCapacityByLabel(leafQueueC2Path, LABEL_LY, 75);
   }
 
   @Before
   @Override
   public void setUp() throws Exception {
     super.setUp();
-
-    csConf = new CapacitySchedulerConfiguration();
-    setupQueueConfiguration(csConf);
-    conf = new YarnConfiguration(csConf);
-    rm = createRM(conf);
-
-    Set<NodeLabel> labels = new HashSet<NodeLabel>();
-    labels.add(NodeLabel.newInstance(LABEL_LX));
-    labels.add(NodeLabel.newInstance(LABEL_LY));
-    try {
-      RMNodeLabelsManager nodeLabelManager =
-          rm.getRMContext().getNodeLabelManager();
-      nodeLabelManager.addToCluserNodeLabels(labels);
-    } catch (Exception e) {
-      Assert.fail();
-    }
-
-    rm.start();
-    rm.getRMContext().getNodeLabelManager().addLabelsToNode(ImmutableMap
-        .of(NodeId.newInstance("127.0.0.1", 0), Sets.newHashSet(LABEL_LX)));
-
-    nm1 = new MockNM("127.0.0.1:1234", 2 * 1024,
-        rm.getResourceTrackerService());
-    MockNM nm2 = new MockNM("127.0.0.2:1234", 2 * 1024,
-        rm.getResourceTrackerService());
-    nm1.registerNode();
-    nm2.registerNode();
-
-    rm.getRMContext().getNodeLabelManager().addLabelsToNode(ImmutableMap
-        .of(NodeId.newInstance("127.0.0.2", 0), Sets.newHashSet(LABEL_LY)));
-
-    MockNM nm3 = new MockNM("127.0.0.2:1234", 128 * 1024,
-        rm.getResourceTrackerService());
-    nm3.registerNode();
-
-    // Default partition
-    MockNM nm4 = new MockNM("127.0.0.3:1234", 128 * 1024,
-        rm.getResourceTrackerService());
-    nm4.registerNode();
   }
 
   @After
@@ -230,55 +273,54 @@ public class TestRMWebServicesForCSWithPartitions extends JerseyTestBase {
   }
 
   public TestRMWebServicesForCSWithPartitions(boolean legacyQueueMode) {
-    super(createWebAppDescriptor());
     this.legacyQueueMode = legacyQueueMode;
   }
 
   @Test
   public void testSchedulerPartitions() throws JSONException, Exception {
-    WebResource r = resource();
-    ClientResponse response =
+    WebTarget r = targetWithJsonObject();
+    Response response =
         r.path("ws").path("v1").path("cluster").path("scheduler")
-            .accept(MediaType.APPLICATION_JSON).get(ClientResponse.class);
-    assertEquals(MediaType.APPLICATION_JSON_TYPE + "; " + JettyUtils.UTF_8,
-        response.getType().toString());
-    JSONObject json = response.getEntity(JSONObject.class);
+        .request(MediaType.APPLICATION_JSON).get(Response.class);
+    assertEquals(MediaType.APPLICATION_JSON_TYPE + ";" + JettyUtils.UTF_8,
+        response.getMediaType().toString());
+    JSONObject json = response.readEntity(JSONObject.class);
     verifySchedulerInfoJson(json);
   }
 
   @Test
   public void testSchedulerPartitionsSlash() throws JSONException, Exception {
-    WebResource r = resource();
-    ClientResponse response =
+    WebTarget r = targetWithJsonObject();
+    Response response =
         r.path("ws").path("v1").path("cluster").path("scheduler/")
-            .accept(MediaType.APPLICATION_JSON).get(ClientResponse.class);
-    assertEquals(MediaType.APPLICATION_JSON_TYPE + "; " + JettyUtils.UTF_8,
-        response.getType().toString());
-    JSONObject json = response.getEntity(JSONObject.class);
+        .request(MediaType.APPLICATION_JSON).get(Response.class);
+    assertEquals(MediaType.APPLICATION_JSON_TYPE + ";" + JettyUtils.UTF_8,
+        response.getMediaType().toString());
+    JSONObject json = response.readEntity(JSONObject.class);
     verifySchedulerInfoJson(json);
 
   }
 
   @Test
   public void testSchedulerPartitionsDefault() throws JSONException, Exception {
-    WebResource r = resource();
-    ClientResponse response = r.path("ws").path("v1").path("cluster")
-        .path("scheduler").get(ClientResponse.class);
-    assertEquals(MediaType.APPLICATION_JSON_TYPE + "; " + JettyUtils.UTF_8,
-        response.getType().toString());
-    JSONObject json = response.getEntity(JSONObject.class);
+    WebTarget r = targetWithJsonObject();
+    Response response = r.path("ws").path("v1").path("cluster")
+        .path("scheduler").request().get(Response.class);
+    assertEquals(MediaType.APPLICATION_JSON_TYPE + ";" + JettyUtils.UTF_8,
+        response.getMediaType().toString());
+    JSONObject json = response.readEntity(JSONObject.class);
     verifySchedulerInfoJson(json);
   }
 
   @Test
   public void testSchedulerPartitionsXML() throws JSONException, Exception {
-    WebResource r = resource();
-    ClientResponse response =
+    WebTarget r = target();
+    Response response =
         r.path("ws").path("v1").path("cluster").path("scheduler")
-            .accept(MediaType.APPLICATION_XML).get(ClientResponse.class);
-    assertEquals(MediaType.APPLICATION_XML_TYPE + "; " + JettyUtils.UTF_8,
-        response.getType().toString());
-    String xml = response.getEntity(String.class);
+        .request(MediaType.APPLICATION_XML).get(Response.class);
+    assertEquals(MediaType.APPLICATION_XML_TYPE + ";" + JettyUtils.UTF_8,
+        response.getMediaType().toString());
+    String xml = response.readEntity(String.class);
     DocumentBuilderFactory dbf = XMLUtils.newSecureDocumentBuilderFactory();
     DocumentBuilder db = dbf.newDocumentBuilder();
     InputSource is = new InputSource();
@@ -304,7 +346,7 @@ public class TestRMWebServicesForCSWithPartitions extends JerseyTestBase {
             .capability(Resources.createResource(2048)).numContainers(1)
             .build()), null);
 
-    WebResource sr = resource().path(RMWSConsts.RM_WEB_SERVICE_PATH)
+    WebTarget sr = target().path(RMWSConsts.RM_WEB_SERVICE_PATH)
         .path(RMWSConsts.SCHEDULER_ACTIVITIES);
     ActivitiesTestUtils.requestWebResource(sr, null);
 
@@ -598,16 +640,34 @@ public class TestRMWebServicesForCSWithPartitions extends JerseyTestBase {
     for (int i = 0; i < queuesArray.length(); i++) {
       JSONObject queueJson = queuesArray.getJSONObject(i);
       String queue = queueJson.getString("queueName");
-      JSONArray resourceUsageByPartition = queueJson.getJSONObject("resources")
-          .getJSONArray(RESOURCE_USAGES_BY_PARTITION);
+      Object resourceUsagesByPartition = queueJson.getJSONObject("resources").
+          get(RESOURCE_USAGES_BY_PARTITION);
+      JSONArray resourceUsageByPartition = new JSONArray();
+      if (resourceUsagesByPartition instanceof JSONArray) {
+        resourceUsageByPartition = JSONArray.class.cast(resourceUsagesByPartition);
+      } else {
+        resourceUsageByPartition.put(JSONObject.class.cast(resourceUsagesByPartition));
+      }
 
       JSONObject resourcesJsonObject = queueJson.getJSONObject("resources");
-      JSONArray partitionsResourcesArray =
-          resourcesJsonObject.getJSONArray(RESOURCE_USAGES_BY_PARTITION);
+      Object resourceUsagesByPartition2 = resourcesJsonObject.
+          get(RESOURCE_USAGES_BY_PARTITION);
+      JSONArray partitionsResourcesArray = new JSONArray();
+      if (resourceUsagesByPartition2 instanceof JSONArray) {
+        partitionsResourcesArray = JSONArray.class.cast(resourceUsagesByPartition2);
+      } else {
+        partitionsResourcesArray.put(resourceUsagesByPartition2);
+      }
 
       capacitiesJsonObject = queueJson.getJSONObject(CAPACITIES);
-      partitionsCapsArray =
-          capacitiesJsonObject.getJSONArray(QUEUE_CAPACITIES_BY_PARTITION);
+      Object queueCapacitiesByPartition = capacitiesJsonObject.
+          get(QUEUE_CAPACITIES_BY_PARTITION);
+      partitionsCapsArray = new JSONArray();
+      if (queueCapacitiesByPartition instanceof JSONArray) {
+        partitionsCapsArray = JSONArray.class.cast(queueCapacitiesByPartition);
+      } else {
+        partitionsCapsArray.put(queueCapacitiesByPartition);
+      }
 
       JSONObject partitionInfo = null;
       String partitionName = null;
@@ -667,7 +727,13 @@ public class TestRMWebServicesForCSWithPartitions extends JerseyTestBase {
 
   private void verifyAccesibleNodeLabels(JSONObject queueJson,
       Set<String> accesibleNodeLabels) throws JSONException {
-    JSONArray nodeLabels = queueJson.getJSONArray("nodeLabels");
+    Object nodeLabelsObj = queueJson.get("nodeLabels");
+    JSONArray nodeLabels = new JSONArray();
+    if(nodeLabelsObj instanceof JSONArray){
+      nodeLabels = queueJson.getJSONArray("nodeLabels");
+    } else {
+      nodeLabels.put(nodeLabelsObj);
+    }
     assertEquals("number of accessible Node Labels not matching",
         accesibleNodeLabels.size(), nodeLabels.length());
     for (int i = 0; i < nodeLabels.length(); i++) {

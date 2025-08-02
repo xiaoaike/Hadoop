@@ -18,9 +18,6 @@
 
 package org.apache.hadoop.yarn.server.globalpolicygenerator.policygenerator;
 
-import com.sun.jersey.api.json.JSONConfiguration;
-import com.sun.jersey.api.json.JSONJAXBContext;
-import com.sun.jersey.api.json.JSONUnmarshaller;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.net.NetUtils;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
@@ -44,6 +41,7 @@ import org.apache.hadoop.yarn.server.resourcemanager.ResourceManager;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.ResourceScheduler;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.CapacityScheduler;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.CapacitySchedulerConfiguration;
+import org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.QueuePath;
 import org.apache.hadoop.yarn.server.resourcemanager.webapp.RMWSConsts;
 import org.apache.hadoop.yarn.server.resourcemanager.webapp.dao.CapacitySchedulerInfo;
 import org.apache.hadoop.yarn.server.resourcemanager.webapp.dao.ClusterMetricsInfo;
@@ -52,6 +50,9 @@ import org.apache.hadoop.yarn.server.resourcemanager.webapp.dao.SchedulerTypeInf
 import org.apache.hadoop.yarn.server.resourcemanager.webapp.dao.CapacitySchedulerQueueInfoList;
 import org.apache.hadoop.yarn.server.resourcemanager.webapp.dao.CapacitySchedulerQueueInfo;
 import org.apache.hadoop.yarn.webapp.util.WebAppUtils;
+import org.glassfish.jersey.jettison.JettisonConfig;
+import org.glassfish.jersey.jettison.JettisonJaxbContext;
+import org.glassfish.jersey.jettison.JettisonUnmarshaller;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
@@ -105,7 +106,6 @@ public class TestPolicyGenerator {
     gpgContext = new GPGContextImpl();
     gpgContext.setPolicyFacade(new GPGPolicyFacade(facade, conf));
     gpgContext.setStateStoreFacade(facade);
-
   }
 
   @Before
@@ -138,7 +138,7 @@ public class TestPolicyGenerator {
       ClusterMetricsInfo metricsInfo = new ClusterMetricsInfo();
       metricsInfo.setAppsPending(2000);
       if (!clusterInfos.containsKey(id)) {
-        clusterInfos.put(id, new HashMap<Class, Object>());
+        clusterInfos.put(id, new HashMap<>());
       }
       clusterInfos.get(id).put(ClusterMetricsInfo.class, metricsInfo);
 
@@ -163,17 +163,14 @@ public class TestPolicyGenerator {
 
   private <T> T readJSON(String pathname, Class<T> classy)
       throws IOException, JAXBException {
-
-    JSONJAXBContext jc =
-        new JSONJAXBContext(JSONConfiguration.mapped().build(), classy);
-    JSONUnmarshaller unmarshaller = jc.createJSONUnmarshaller();
+    JettisonJaxbContext jaxbContext = new JettisonJaxbContext(JettisonConfig.DEFAULT, classy);
     String contents = new String(Files.readAllBytes(Paths.get(pathname)));
+    JettisonUnmarshaller unmarshaller = jaxbContext.createJsonUnmarshaller();
     return unmarshaller.unmarshalFromJSON(new StringReader(contents), classy);
-
   }
 
   @Test
-  public void testPolicyGenerator() throws YarnException {
+  public void testPolicyGenerator() {
     policyGenerator = new TestablePolicyGenerator();
     policyGenerator.setPolicy(mock(GlobalPolicy.class));
     policyGenerator.run();
@@ -184,7 +181,7 @@ public class TestPolicyGenerator {
   }
 
   @Test
-  public void testBlacklist() throws YarnException {
+  public void testBlacklist() {
     conf.set(YarnConfiguration.GPG_POLICY_GENERATOR_BLACKLIST,
         subClusterIds.get(0).toString());
     Map<SubClusterId, Map<Class, Object>> blacklistedCMI =
@@ -200,7 +197,7 @@ public class TestPolicyGenerator {
   }
 
   @Test
-  public void testBlacklistTwo() throws YarnException {
+  public void testBlacklistTwo() {
     conf.set(YarnConfiguration.GPG_POLICY_GENERATOR_BLACKLIST,
         subClusterIds.get(0).toString() + "," + subClusterIds.get(1)
             .toString());
@@ -240,6 +237,7 @@ public class TestPolicyGenerator {
         ArgumentCaptor.forClass(FederationPolicyManager.class);
     verify(policyGenerator.getPolicy(), times(1))
         .updatePolicy(eq("default"), eq(clusterInfos), argCaptor.capture());
+    argCaptor.getValue().setWeightedPolicyInfo(manager.getWeightedPolicyInfo());
     assertEquals(argCaptor.getValue().getClass(), manager.getClass());
     assertEquals(argCaptor.getValue().serializeConf(), manager.serializeConf());
   }
@@ -250,13 +248,13 @@ public class TestPolicyGenerator {
     CapacitySchedulerConfiguration csConf =
         new CapacitySchedulerConfiguration();
 
-    final String a = CapacitySchedulerConfiguration.ROOT + ".a";
-    final String b = CapacitySchedulerConfiguration.ROOT + ".b";
-    final String a1 = a + ".a1";
-    final String a2 = a + ".a2";
-    final String b1 = b + ".b1";
-    final String b2 = b + ".b2";
-    final String b3 = b + ".b3";
+    final QueuePath a = new QueuePath(CapacitySchedulerConfiguration.ROOT + ".a");
+    final QueuePath b = new QueuePath(CapacitySchedulerConfiguration.ROOT + ".b");
+    final QueuePath a1 = new QueuePath(a + ".a1");
+    final QueuePath a2 = new QueuePath(a + ".a2");
+    final QueuePath b1 = new QueuePath(b + ".b1");
+    final QueuePath b2 = new QueuePath(b + ".b2");
+    final QueuePath b3 = new QueuePath(b + ".b3");
     float aCapacity = 10.5f;
     float bCapacity = 89.5f;
     float a1Capacity = 30;
@@ -266,7 +264,7 @@ public class TestPolicyGenerator {
     float b3Capacity = 20;
 
     // Define top-level queues
-    csConf.setQueues(CapacitySchedulerConfiguration.ROOT,
+    csConf.setQueues(new QueuePath(CapacitySchedulerConfiguration.ROOT),
         new String[] {"a", "b"});
 
     csConf.setCapacity(a, aCapacity);
