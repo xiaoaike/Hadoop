@@ -78,7 +78,6 @@ public class TestFSRMStateStore extends RMStateStoreTestBase {
         init(conf);
         assertNull(fs);
         assertTrue(workingDirPathURI.equals(fsWorkingPath));
-        dispatcher.disableExitOnDispatchException();
         start();
         assertNotNull(fs);
       }
