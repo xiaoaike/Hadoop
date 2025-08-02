@@ -191,6 +191,7 @@ public class BlockManager implements BlockStatsMXBean {
 
   private final PendingDataNodeMessages pendingDNMessages =
     new PendingDataNodeMessages();
+  private final UnderConstructionBlocks ucBlocks;
 
   private volatile long pendingReconstructionBlocksCount = 0L;
   private volatile long corruptReplicaBlocksCount = 0L;
@@ -206,6 +207,25 @@ public class BlockManager implements BlockStatsMXBean {
   private final long startupDelayBlockDeletionInMs;
   private final BlockReportLeaseManager blockReportLeaseManager;
   private ObjectName mxBeanName;
+
+  /**
+   * When an HDFS client notifies the Namenode a block is closed/committed,
+   * the block is added to the StorageInfos and therefore needs to be
+   * removed from UnderConstructionBlocks.
+   *
+   * @param dn - datanode storing the Under Construction block.
+   * @param block - Under Construction block to stop tracking for the datanode.
+   */
+  public void removeUcBlock(DatanodeDescriptor dn, Block block) {
+    ucBlocks.removeUcBlock(dn, block);
+  }
+
+  /**
+   * @return - the data structure for tracking Under Construction block replicas.
+   */
+  public UnderConstructionBlocks getUnderConstructionBlocks() {
+    return ucBlocks;
+  }
 
   /** Used by metrics */
   public long getPendingReconstructionBlocksCount() {
@@ -614,6 +634,9 @@ public class BlockManager implements BlockStatsMXBean {
     setExcessRedundancyTimeoutCheckLimit(conf.getLong(
         DFS_NAMENODE_EXCESS_REDUNDANCY_TIMEOUT_CHECK_LIMIT,
         DFS_NAMENODE_EXCESS_REDUNDANCY_TIMEOUT_CHECK_LIMIT_DEFAULT));
+
+    // Create in-memory data structure to track Under Construction blocks.
+    this.ucBlocks = new UnderConstructionBlocks(conf);
 
     printInitialConfigs();
   }
@@ -1823,6 +1846,8 @@ public class BlockManager implements BlockStatsMXBean {
     }
     // Remove all pending DN messages referencing this DN.
     pendingDNMessages.removeAllMessagesForDatanode(node);
+    // Remove all Under Construction blocks on this datanode
+    ucBlocks.removeAllUcBlocksForDatanode(node);
 
     node.resetBlocks();
     invalidateBlocks.remove(node);
@@ -1960,6 +1985,9 @@ public class BlockManager implements BlockStatsMXBean {
     // Add replica to the data-node if it is not already there
     if (storageInfo != null) {
       storageInfo.addBlock(b.getStored(), b.getCorrupted());
+      // Once the block is added to StorageInfos, it no longer needs to be
+      // tracked in UnderConstructionBlocks data structure.
+      ucBlocks.removeUcBlock(storageInfo.getDatanodeDescriptor(), b.getCorrupted());
     }
 
     // Add this replica to corruptReplicas Map. For striped blocks, we always
@@ -3719,11 +3747,15 @@ public class BlockManager implements BlockStatsMXBean {
     block.getUnderConstructionFeature().addReplicaIfNotPresent(
         storageInfo, ucBlock.reportedBlock, ucBlock.reportedState);
 
-    // Add replica if appropriate. If the replica was previously corrupt
-    // but now okay, it might need to be updated.
-    if (ucBlock.reportedState == ReplicaState.FINALIZED && (
+    if (ucBlock.reportedState == ReplicaState.RBW) {
+      // Non-finalized Under Construction blocks are not added to the StorageInfos.
+      // They are instead tracked via UnderConstructionBlocks data structure.
+      ucBlocks.addUcBlock(storageInfo.getDatanodeDescriptor(), ucBlock.reportedBlock);
+    } else if (ucBlock.reportedState == ReplicaState.FINALIZED && (
         block.findStorageInfo(storageInfo) < 0) || corruptReplicas
         .isReplicaCorrupt(block, storageInfo.getDatanodeDescriptor())) {
+      // Add replica if appropriate. If the replica was previously corrupt
+      // but now okay, it might need to be updated.
       addStoredBlock(block, ucBlock.reportedBlock, storageInfo, null, true);
     }
   } 
@@ -3751,6 +3783,9 @@ public class BlockManager implements BlockStatsMXBean {
 
     // just add it
     AddBlockResult result = storageInfo.addBlock(storedBlock, reported);
+    // Once the block is added to StorageInfos, it no longer needs to be
+    // tracked in UnderConstructionBlocks data structure.
+    ucBlocks.removeUcBlock(storageInfo.getDatanodeDescriptor(), reported);
 
     // Now check for completion of blocks and safe block count
     int numCurrentReplica = countLiveNodes(storedBlock);
@@ -3797,6 +3832,9 @@ public class BlockManager implements BlockStatsMXBean {
 
     // add block to the datanode
     AddBlockResult result = storageInfo.addBlock(storedBlock, reportedBlock);
+    // Once the block is added to StorageInfos, it no longer needs to be
+    // tracked in UnderConstructionBlocks data structure.
+    ucBlocks.removeUcBlock(storageInfo.getDatanodeDescriptor(), reportedBlock);
 
     int curReplicaDelta;
     if (result == AddBlockResult.ADDED) {
@@ -4449,6 +4487,9 @@ public class BlockManager implements BlockStatsMXBean {
     blockLog.debug("BLOCK* removeStoredBlock: {} from {}", storedBlock, node);
     assert (namesystem.hasWriteLock(RwLockMode.BM));
     {
+      // Once the block is removed from the datanode, it no longer needs to be
+      // tracked in UnderConstructionBlocks data structure.
+      ucBlocks.removeUcBlock(node, storedBlock);
       if (storedBlock == null || !blocksMap.removeNode(storedBlock, node)) {
         blockLog.debug("BLOCK* removeStoredBlock: {} has already been removed from node {}",
             storedBlock, node);
