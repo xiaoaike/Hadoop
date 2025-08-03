@@ -22,9 +22,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
 
-import org.junit.Assume;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -66,7 +64,7 @@ public class ITestAzureBlobFileSystemOauth extends AbstractAbfsIntegrationTest{
       LoggerFactory.getLogger(ITestAbfsStreamStatistics.class);
 
   public ITestAzureBlobFileSystemOauth() throws Exception {
-    Assume.assumeTrue(this.getAuthType() == AuthType.OAuth);
+    assumeTrue(this.getAuthType() == AuthType.OAuth);
   }
   /*
   * BLOB DATA CONTRIBUTOR should have full access to the container and blobs in the container.
@@ -74,9 +72,9 @@ public class ITestAzureBlobFileSystemOauth extends AbstractAbfsIntegrationTest{
   @Test
   public void testBlobDataContributor() throws Exception {
     String clientId = this.getConfiguration().get(TestConfigurationKeys.FS_AZURE_BLOB_DATA_CONTRIBUTOR_CLIENT_ID);
-    Assume.assumeTrue("Contributor client id not provided", clientId != null);
+    assumeTrue(clientId != null, "Contributor client id not provided");
     String secret = this.getConfiguration().get(TestConfigurationKeys.FS_AZURE_BLOB_DATA_CONTRIBUTOR_CLIENT_SECRET);
-    Assume.assumeTrue("Contributor client secret not provided", secret != null);
+    assumeTrue(secret != null, "Contributor client secret not provided");
 
     Path existedFilePath = path(EXISTED_FILE_PATH);
     Path existedFolderPath = path(EXISTED_FOLDER_PATH);
@@ -129,9 +127,9 @@ public class ITestAzureBlobFileSystemOauth extends AbstractAbfsIntegrationTest{
   @Test
   public void testBlobDataReader() throws Exception {
     String clientId = this.getConfiguration().get(TestConfigurationKeys.FS_AZURE_BLOB_DATA_READER_CLIENT_ID);
-    Assume.assumeTrue("Reader client id not provided", clientId != null);
+    assumeTrue(clientId != null, "Reader client id not provided");
     String secret = this.getConfiguration().get(TestConfigurationKeys.FS_AZURE_BLOB_DATA_READER_CLIENT_SECRET);
-    Assume.assumeTrue("Reader client secret not provided", secret != null);
+    assumeTrue(secret != null, "Reader client secret not provided");
 
     Path existedFilePath = path(EXISTED_FILE_PATH);
     Path existedFolderPath = path(EXISTED_FOLDER_PATH);

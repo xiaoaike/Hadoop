@@ -18,6 +18,9 @@
 
 package org.apache.hadoop.fs.azurebfs;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assumptions.assumeThat;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -27,12 +30,6 @@ import java.util.HashSet;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Random;
-
-import org.assertj.core.api.Assertions;
-import org.assertj.core.api.Assumptions;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FSDataInputStream;
@@ -63,6 +60,9 @@ import org.apache.hadoop.fs.permission.FsPermission;
 import org.apache.hadoop.test.GenericTestUtils;
 import org.apache.hadoop.test.LambdaTestUtils;
 import org.apache.hadoop.util.Lists;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.apache.hadoop.fs.azurebfs.constants.AbfsHttpConstants.CPK_IN_NON_HNS_ACCOUNT_ERROR_MESSAGE;
 import static org.apache.hadoop.fs.azurebfs.constants.AbfsHttpConstants.EMPTY_STRING;
@@ -85,55 +85,48 @@ import static org.apache.hadoop.fs.permission.AclEntryScope.ACCESS;
 import static org.apache.hadoop.fs.permission.AclEntryType.USER;
 import static org.apache.hadoop.fs.permission.FsAction.ALL;
 
-@RunWith(Parameterized.class)
 public class ITestAbfsCustomEncryption extends AbstractAbfsIntegrationTest {
 
   public static final String SERVER_FILE_CONTENT = "123";
 
   private final byte[] cpk = new byte[ENCRYPTION_KEY_LEN];
-  private final String cpkSHAEncoded;
+  private String cpkSHAEncoded;
   private static final String BLOCK_ID = "MF8tNDE1MjkzOTE4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 
   private List<AzureBlobFileSystem> fileSystemsOpenedInTest = new ArrayList<>();
 
   // Encryption type used by filesystem while creating file
-  @Parameterized.Parameter
   public EncryptionType fileEncryptionType;
 
   // Encryption type used by filesystem to call different operations
-  @Parameterized.Parameter(1)
   public EncryptionType requestEncryptionType;
 
-  @Parameterized.Parameter(2)
   public FSOperationType operation;
 
-  @Parameterized.Parameter(3)
   public boolean responseHeaderServerEnc;
 
-  @Parameterized.Parameter(4)
   public boolean responseHeaderReqServerEnc;
 
-  @Parameterized.Parameter(5)
   public boolean isExceptionCase;
 
   /**
    * Boolean value to indicate that the server response would have header related
    * to CPK and the test would need to assert its value.
    */
-  @Parameterized.Parameter(6)
   public boolean isCpkResponseHdrExpected;
 
   /**
    * Boolean value to indicate that the server response would have fields related
    * to CPK and the test would need to assert its value.
    */
-  @Parameterized.Parameter(7)
   public Boolean isCpkResponseKeyExpected = false;
 
-  @Parameterized.Parameter(8)
   public Boolean fileSystemListStatusResultToBeUsedForOpeningFile = false;
 
-  @Parameterized.Parameters(name = "{0} mode, {2}")
+  protected ITestAbfsCustomEncryption() throws Exception {
+    super();
+  }
+
   public static Iterable<Object[]> params() {
     return Arrays.asList(new Object[][] {
         {ENCRYPTION_CONTEXT, ENCRYPTION_CONTEXT, FSOperationType.READ, true, false, false, true, false, false},
@@ -178,14 +171,35 @@ public class ITestAbfsCustomEncryption extends AbstractAbfsIntegrationTest {
     });
   }
 
-  public ITestAbfsCustomEncryption() throws Exception {
+  public void initITestAbfsCustomEncryption(EncryptionType pFileEncryptionType,
+      EncryptionType pRequestEncryptionType, FSOperationType pOperation,
+      boolean pResponseHeaderServerEnc, boolean pResponseHeaderReqServerEnc,
+      boolean pIsExceptionCase, boolean pIsCpkResponseHdrExpected,
+       boolean pFileSystemListStatusResultToBeUsedForOpeningFile) throws Exception {
     new Random().nextBytes(cpk);
     cpkSHAEncoded = EncodingHelper.getBase64EncodedString(
         EncodingHelper.getSHA256Hash(cpk));
+    fileEncryptionType = pFileEncryptionType;
+    requestEncryptionType = pRequestEncryptionType;
+    operation = pOperation;
+    responseHeaderServerEnc = pResponseHeaderServerEnc;
+    responseHeaderReqServerEnc = pResponseHeaderReqServerEnc;
+    isExceptionCase = pIsExceptionCase;
+    isCpkResponseHdrExpected = pIsCpkResponseHdrExpected;
+    fileSystemListStatusResultToBeUsedForOpeningFile =
+        pFileSystemListStatusResultToBeUsedForOpeningFile;
   }
 
-  @Test
-  public void testCustomEncryptionCombinations() throws Exception {
+  @ParameterizedTest(name = "{0} mode, {2}")
+  @MethodSource("params")
+  public void testCustomEncryptionCombinations(EncryptionType pFileEncryptionType,
+     EncryptionType pRequestEncryptionType, FSOperationType pOperation,
+     boolean pResponseHeaderServerEnc, boolean pResponseHeaderReqServerEnc,
+     boolean pIsExceptionCase, boolean pIsCpkResponseHdrExpected,
+     boolean pFileSystemListStatusResultToBeUsedForOpeningFile) throws Exception {
+    initITestAbfsCustomEncryption(pFileEncryptionType, pRequestEncryptionType,
+        pOperation, pResponseHeaderServerEnc, pResponseHeaderReqServerEnc, pIsExceptionCase,
+        pIsCpkResponseHdrExpected, pFileSystemListStatusResultToBeUsedForOpeningFile);
     try (AzureBlobFileSystem fs = getOrCreateFS()) {
       validateCpkResponseHeadersForCombination(fs);
     }
@@ -208,10 +222,10 @@ public class ITestAbfsCustomEncryption extends AbstractAbfsIntegrationTest {
         String expectedKeySHA = EncodingHelper.getBase64EncodedString(
             EncodingHelper.getSHA256Hash(
                 ecp.getEncryptionKeyForTest(encryptionContext)));
-        Assertions.assertThat(httpOp.getResponseHeader(X_MS_ENCRYPTION_KEY_SHA256))
+        assertThat(httpOp.getResponseHeader(X_MS_ENCRYPTION_KEY_SHA256))
             .isEqualTo(expectedKeySHA);
       } else {  // GLOBAL_KEY
-        Assertions.assertThat(httpOp.getResponseHeader(X_MS_ENCRYPTION_KEY_SHA256))
+        assertThat(httpOp.getResponseHeader(X_MS_ENCRYPTION_KEY_SHA256))
             .isEqualTo(cpkSHAEncoded);
       }
     } else {
@@ -221,18 +235,18 @@ public class ITestAbfsCustomEncryption extends AbstractAbfsIntegrationTest {
           String expectedKeySHA = EncodingHelper.getBase64EncodedString(
               EncodingHelper.getSHA256Hash(
                   ecp.getEncryptionKeyForTest(encryptionContext)));
-          Assertions.assertThat(httpOp.getListResultSchema().paths().get(0)
+          assertThat(httpOp.getListResultSchema().paths().get(0)
               .getCustomerProvidedKeySha256()).isEqualTo(expectedKeySHA);
         }
       } else {
-        Assertions.assertThat(
+        assertThat(
                 httpOp.getResponseHeader(X_MS_ENCRYPTION_KEY_SHA256))
             .isEqualTo(null);
       }
     }
-    Assertions.assertThat(httpOp.getResponseHeader(X_MS_SERVER_ENCRYPTED))
+    assertThat(httpOp.getResponseHeader(X_MS_SERVER_ENCRYPTED))
         .isEqualTo(responseHeaderServerEnc? "true" : null);
-    Assertions.assertThat(httpOp.getResponseHeader(X_MS_REQUEST_SERVER_ENCRYPTED))
+    assertThat(httpOp.getResponseHeader(X_MS_REQUEST_SERVER_ENCRYPTED))
         .isEqualTo(responseHeaderReqServerEnc? "true" : null);
   }
 
@@ -301,10 +315,10 @@ public class ITestAbfsCustomEncryption extends AbstractAbfsIntegrationTest {
            * 4.Assert for no exception and get response.
            */
           FileStatus status = fs.listStatus(testPath)[0];
-          Assertions.assertThat(status)
+          assertThat(status)
               .isInstanceOf(VersionedFileStatus.class);
 
-          Assertions.assertThat(
+          assertThat(
                   ((VersionedFileStatus) status).getEncryptionContext())
               .isNotNull();
 
@@ -312,8 +326,8 @@ public class ITestAbfsCustomEncryption extends AbstractAbfsIntegrationTest {
               new OpenFileParameters().withMandatoryKeys(new HashSet<>())
                   .withStatus(fs.listStatus(testPath)[0])).get()) {
             byte[] readBuffer = new byte[3];
-            Assertions.assertThat(in.read(readBuffer)).isGreaterThan(0);
-            Assertions.assertThat(readBuffer).isEqualTo(SERVER_FILE_CONTENT.getBytes());
+            assertThat(in.read(readBuffer)).isGreaterThan(0);
+            assertThat(readBuffer).isEqualTo(SERVER_FILE_CONTENT.getBytes());
             return null;
           }
         }
@@ -424,7 +438,7 @@ public class ITestAbfsCustomEncryption extends AbstractAbfsIntegrationTest {
       fileSystemsOpenedInTest.add(fs);
       // Default for this config should be true here as FNS Accounts would have failed initialization.
       // This is needed to make sure test runs even if test config is missing.
-      Assertions.assertThat(
+      assertThat(
           getConfiguration().getBoolean(FS_AZURE_TEST_NAMESPACE_ENABLED_ACCOUNT,
               true))
           .describedAs("Encryption tests should run only on namespace enabled account")
@@ -434,14 +448,14 @@ public class ITestAbfsCustomEncryption extends AbstractAbfsIntegrationTest {
       GenericTestUtils.assertExceptionContains(
           CPK_IN_NON_HNS_ACCOUNT_ERROR_MESSAGE, ex,
           "Exception message should contain the expected message");
-      Assertions.assertThat(
+      assertThat(
               getConfiguration().getBoolean(FS_AZURE_TEST_NAMESPACE_ENABLED_ACCOUNT,
                   false))
           .describedAs("Encryption tests should run only on namespace enabled account")
           .isFalse();
 
       //Skip the test
-      Assumptions.assumeThat(true).isFalse();
+      assumeThat(true).isFalse();
       return null;
     }
   }
@@ -514,6 +528,7 @@ public class ITestAbfsCustomEncryption extends AbstractAbfsIntegrationTest {
     return fs;
   }
 
+  @AfterEach
   @Override
   public void teardown() throws Exception {
     super.teardown();

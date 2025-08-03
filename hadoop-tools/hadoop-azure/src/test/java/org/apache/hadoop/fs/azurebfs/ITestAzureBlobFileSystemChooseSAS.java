@@ -20,9 +20,8 @@ package org.apache.hadoop.fs.azurebfs;
 import java.io.IOException;
 import java.nio.file.AccessDeniedException;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Assume;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
@@ -45,6 +44,8 @@ import static org.apache.hadoop.fs.azurebfs.constants.TestConfigurationKeys.FS_A
 import static org.apache.hadoop.fs.azurebfs.constants.TestConfigurationKeys.FS_AZURE_TEST_APP_SERVICE_PRINCIPAL_OBJECT_ID;
 import static org.apache.hadoop.fs.azurebfs.constants.TestConfigurationKeys.FS_AZURE_TEST_APP_SERVICE_PRINCIPAL_TENANT_ID;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Tests to validate the choice between using a custom SASTokenProvider
@@ -66,9 +67,10 @@ public class ITestAzureBlobFileSystemChooseSAS extends AbstractAbfsIntegrationTe
     // SAS Token configured might not have permissions for creating file system.
     // Shared Key must be configured to create one. Once created, a new instance
     // of same file system will be used with SAS Authentication.
-    Assume.assumeTrue(this.getAuthType() == AuthType.SharedKey);
+    assumeTrue(this.getAuthType() == AuthType.SharedKey);
   }
 
+  @BeforeEach
   @Override
   public void setup() throws Exception {
     super.setup();
@@ -153,7 +155,7 @@ public class ITestAzureBlobFileSystemChooseSAS extends AbstractAbfsIntegrationTe
         FileSystem.newInstance(testAbfsConfig.getRawConfiguration())) {
 
       // Asserting that MockDelegationSASTokenProvider is used.
-      Assertions.assertThat(testAbfsConfig.getSASTokenProvider())
+      assertThat(testAbfsConfig.getSASTokenProvider())
           .describedAs("Custom SASTokenProvider Class must be used")
           .isInstanceOf(MockDelegationSASTokenProvider.class);
 
@@ -196,7 +198,7 @@ public class ITestAzureBlobFileSystemChooseSAS extends AbstractAbfsIntegrationTe
     testAbfsConfig.set(FS_AZURE_SAS_FIXED_TOKEN, accountAgnosticSAS);
 
     // Assert that Container Specific Fixed SAS is used
-    Assertions.assertThat(getFixedSASToken(testAbfsConfig))
+    assertThat(getFixedSASToken(testAbfsConfig))
         .describedAs("Container-specific fixed SAS should've been used.")
         .isEqualTo(containerSAS);
 
@@ -204,14 +206,14 @@ public class ITestAzureBlobFileSystemChooseSAS extends AbstractAbfsIntegrationTe
     testAbfsConfig.unset(
         containerProperty(FS_AZURE_SAS_FIXED_TOKEN, this.getFileSystemName(),
             this.getAccountName()));
-    Assertions.assertThat(getFixedSASToken(testAbfsConfig))
+    assertThat(getFixedSASToken(testAbfsConfig))
         .describedAs("Account-specific fixed SAS should've been used.")
         .isEqualTo(accountSAS);
 
     //Assert that Account-Agnostic fixed SAS is used if no other fixed SAS configs are set.
     testAbfsConfig.unset(
         accountProperty(FS_AZURE_SAS_FIXED_TOKEN, this.getAccountName()));
-    Assertions.assertThat(getFixedSASToken(testAbfsConfig))
+    assertThat(getFixedSASToken(testAbfsConfig))
         .describedAs("Account-agnostic fixed SAS should've been used.")
         .isEqualTo(accountAgnosticSAS);
   }
@@ -244,7 +246,7 @@ public class ITestAzureBlobFileSystemChooseSAS extends AbstractAbfsIntegrationTe
         FileSystem.newInstance(testAbfsConfig.getRawConfiguration())) {
 
       // Asserting that FixedSASTokenProvider is used.
-      Assertions.assertThat(testAbfsConfig.getSASTokenProvider())
+      assertThat(testAbfsConfig.getSASTokenProvider())
           .describedAs("FixedSASTokenProvider Class must be used")
           .isInstanceOf(FixedSASTokenProvider.class);
 

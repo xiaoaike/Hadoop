@@ -29,10 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Assume;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FileAlreadyExistsException;
@@ -67,11 +64,22 @@ import static org.apache.hadoop.fs.azurebfs.services.AbfsRestOperationType.Delet
 import static org.apache.hadoop.fs.contract.ContractTestUtils.assertDeleted;
 import static org.apache.hadoop.fs.contract.ContractTestUtils.assertPathDoesNotExist;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
-import static org.mockito.ArgumentMatchers.any;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.anyBoolean;
+import static org.mockito.Mockito.anyInt;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * Test delete operation.
@@ -106,7 +114,7 @@ public class ITestAzureBlobFileSystemDelete extends
 
     fs.delete(root, true);
     ls = fs.listStatus(root);
-    assertEquals("listing size", 0, ls.length);
+    assertEquals(0, ls.length, "listing size");
   }
 
   @Test()
@@ -180,7 +188,7 @@ public class ITestAzureBlobFileSystemDelete extends
 
   @Test
   public void testDeleteIdempotency() throws Exception {
-    Assume.assumeTrue(DEFAULT_DELETE_CONSIDERED_IDEMPOTENT);
+    assumeTrue(DEFAULT_DELETE_CONSIDERED_IDEMPOTENT);
     // Config to reduce the retry and maxBackoff time for test run
     AbfsConfiguration abfsConfig
         = TestAbfsConfigurationFieldsValidation.updateRetryConfigs(
@@ -207,7 +215,7 @@ public class ITestAzureBlobFileSystemDelete extends
     when(op.getResult()).thenReturn(http504Op);
     when(op.hasResult()).thenReturn(true);
 
-    Assertions.assertThat(testClient.deleteIdempotencyCheckOp(op)
+    assertThat(testClient.deleteIdempotencyCheckOp(op)
         .getResult()
         .getStatusCode())
         .describedAs(
@@ -223,7 +231,7 @@ public class ITestAzureBlobFileSystemDelete extends
     when(op.getResult()).thenReturn(http404Op);
     when(op.hasResult()).thenReturn(true);
 
-    Assertions.assertThat(testClient.deleteIdempotencyCheckOp(op)
+    assertThat(testClient.deleteIdempotencyCheckOp(op)
         .getResult()
         .getStatusCode())
         .describedAs(
@@ -239,7 +247,7 @@ public class ITestAzureBlobFileSystemDelete extends
     when(op.getResult()).thenReturn(http400Op);
     when(op.hasResult()).thenReturn(true);
 
-    Assertions.assertThat(testClient.deleteIdempotencyCheckOp(op)
+    assertThat(testClient.deleteIdempotencyCheckOp(op)
         .getResult()
         .getStatusCode())
         .describedAs(
@@ -295,8 +303,8 @@ public class ITestAzureBlobFileSystemDelete extends
     // Idempotency check on Delete always returns success
     StorageErrorResponseSchema storageErrorResponse = new StorageErrorResponseSchema(
         "NotFound", "NotFound", "NotFound");
-    Mockito.doReturn(storageErrorResponse).when(mockClient).processStorageErrorResponse(any());
-    AbfsRestOperation idempotencyRetOp = Mockito.spy(ITestAbfsClient.getRestOp(
+    doReturn(storageErrorResponse).when(mockClient).processStorageErrorResponse(any());
+    AbfsRestOperation idempotencyRetOp = spy(ITestAbfsClient.getRestOp(
         DeletePath, mockClient, HTTP_METHOD_DELETE,
         ITestAbfsClient.getTestUrl(mockClient, "/NonExistingPath"),
         ITestAbfsClient.getTestRequestHeaders(mockClient), getConfiguration()));
@@ -307,25 +315,25 @@ public class ITestAzureBlobFileSystemDelete extends
     doReturn(tracingContext).when(idempotencyRetOp).createNewTracingContext(any());
     if (mockClient instanceof AbfsBlobClient) {
       doCallRealMethod().when((AbfsBlobClient) mockClient)
-              .getBlobDeleteHandler(Mockito.nullable(String.class),
-                      Mockito.anyBoolean(), Mockito.nullable(TracingContext.class));
+              .getBlobDeleteHandler(nullable(String.class),
+                      anyBoolean(), nullable(TracingContext.class));
       doCallRealMethod().when(mockClient)
-              .listPath(Mockito.nullable(String.class), Mockito.anyBoolean(),
-                      Mockito.anyInt(), Mockito.nullable(String.class),
-                  Mockito.nullable(TracingContext.class), Mockito.nullable(URI.class));
+              .listPath(nullable(String.class), anyBoolean(),
+                      anyInt(), nullable(String.class),
+                  nullable(TracingContext.class), nullable(URI.class));
       doCallRealMethod().when((AbfsBlobClient) mockClient)
-              .listPath(Mockito.nullable(String.class), Mockito.anyBoolean(),
-                      Mockito.anyInt(), Mockito.nullable(String.class),
-                      Mockito.nullable(TracingContext.class), Mockito.nullable(URI.class));
+              .listPath(nullable(String.class), anyBoolean(),
+                      anyInt(), nullable(String.class),
+                      nullable(TracingContext.class), nullable(URI.class));
       doCallRealMethod().when((AbfsBlobClient) mockClient)
-              .getPathStatus(Mockito.nullable(String.class), Mockito.nullable(TracingContext.class),
-                      Mockito.nullable(ContextEncryptionAdapter.class), Mockito.anyBoolean());
+              .getPathStatus(nullable(String.class), nullable(TracingContext.class),
+                      nullable(ContextEncryptionAdapter.class), anyBoolean());
     }
     when(mockClient.deletePath("/NonExistingPath", false, null,
         tracingContext))
         .thenCallRealMethod();
 
-    Assertions.assertThat(mockClient.deletePath(
+    assertThat(mockClient.deletePath(
         "/NonExistingPath",
         false,
         null,
@@ -344,12 +352,12 @@ public class ITestAzureBlobFileSystemDelete extends
   public void deleteBlobDirParallelThreadToDeleteOnDifferentTracingContext()
       throws Exception {
     Configuration configuration = getRawConfiguration();
-    AzureBlobFileSystem fs = Mockito.spy(
+    AzureBlobFileSystem fs = spy(
         (AzureBlobFileSystem) FileSystem.newInstance(configuration));
-    AzureBlobFileSystemStore spiedStore = Mockito.spy(fs.getAbfsStore());
-    AbfsClient spiedClient = Mockito.spy(fs.getAbfsClient());
+    AzureBlobFileSystemStore spiedStore = spy(fs.getAbfsStore());
+    AbfsClient spiedClient = spy(fs.getAbfsClient());
 
-    Mockito.doReturn(spiedStore).when(fs).getAbfsStore();
+    doReturn(spiedStore).when(fs).getAbfsStore();
     spiedStore.setClient(spiedClient);
 
     fs.mkdirs(new Path("/testDir"));
@@ -383,14 +391,14 @@ public class ITestAzureBlobFileSystemDelete extends
     fs.delete(file1, false);
     fs.delete(file2, true);
 
-    Assertions.assertThat(fs.exists(implicitDir))
+    assertThat(fs.exists(implicitDir))
         .describedAs("The directory should exist.")
         .isTrue();
-    Assertions.assertThat(fs.exists(file1))
+    assertThat(fs.exists(file1))
         .describedAs("Deleted file should not be present.").isFalse();
-    Assertions.assertThat(fs.exists(file2))
+    assertThat(fs.exists(file2))
         .describedAs("Deleted file should not be present.").isFalse();
-    Assertions.assertThat(fs.exists(implicitDir))
+    assertThat(fs.exists(implicitDir))
         .describedAs("The parent dir should exist.")
         .isTrue();
   }
@@ -410,7 +418,7 @@ public class ITestAzureBlobFileSystemDelete extends
     fs.mkdirs(p1);
     fs.delete(p1, false);
 
-    Assertions.assertThat(fs.exists(p1))
+    assertThat(fs.exists(p1))
         .describedAs("The deleted directory should not exist.")
         .isFalse();
   }
@@ -440,7 +448,7 @@ public class ITestAzureBlobFileSystemDelete extends
     intercept(FileAlreadyExistsException.class,
         () -> fs.delete(p2, false));
 
-    Assertions.assertThat(!fs.exists(p1))
+    assertThat(!fs.exists(p1))
         .describedAs("FileStatus of the deleted directory should not exist.")
         .isTrue();
   }
@@ -456,7 +464,7 @@ public class ITestAzureBlobFileSystemDelete extends
     AzureBlobFileSystem fs = getFileSystem();
 
     Path p = new Path("/nonExistingPath");
-    Assertions.assertThat(fs.delete(p, true))
+    assertThat(fs.delete(p, true))
         .describedAs("Delete operation on non-existing path should return false")
         .isFalse();
   }
@@ -474,7 +482,7 @@ public class ITestAzureBlobFileSystemDelete extends
     fs.create(testFile);
     fs.delete(testFile, false);
 
-    Assertions.assertThat(fs.delete(testFile, true))
+    assertThat(fs.delete(testFile, true))
         .describedAs("Delete operation on deleted path should return false.")
         .isFalse();
   }
@@ -500,10 +508,10 @@ public class ITestAzureBlobFileSystemDelete extends
     intercept(FileAlreadyExistsException.class,
         () -> fs.delete(new Path("/testDir/dir1"), false));
     fs.delete(new Path("/testDir/dir1"), true);
-    Assertions.assertThat(!fs.exists(new Path("/testDir/dir1")))
+    assertThat(!fs.exists(new Path("/testDir/dir1")))
             .describedAs("FileStatus of the deleted directory should not exist")
             .isTrue();
-    Assertions.assertThat(!fs.exists(new Path("/testDir/dir1/file1")))
+    assertThat(!fs.exists(new Path("/testDir/dir1/file1")))
             .describedAs("Child of a deleted directory should not be present")
             .isTrue();
   }
@@ -520,13 +528,13 @@ public class ITestAzureBlobFileSystemDelete extends
             getRawConfiguration());
     assumeBlobServiceType();
     AbfsBlobClient client = (AbfsBlobClient) fs.getAbfsClient();
-    AbfsBlobClient spiedClient = Mockito.spy(client);
+    AbfsBlobClient spiedClient = spy(client);
     fs.getAbfsStore().setClient(spiedClient);
     fs.mkdirs(new Path("/testDir/dir1"));
     for (int i = 0; i < 10; i++) {
       fs.create(new Path("/testDir/dir1/file" + i));
     }
-    Mockito.doAnswer(answer -> {
+    doAnswer(answer -> {
               String path = answer.getArgument(0);
               boolean recursive = answer.getArgument(1);
               String continuation = answer.getArgument(3);
@@ -534,13 +542,13 @@ public class ITestAzureBlobFileSystemDelete extends
               return client.listPath(path, recursive, 1, continuation, context, null);
             })
             .when(spiedClient)
-            .listPath(Mockito.anyString(), Mockito.anyBoolean(), Mockito.anyInt(),
-                    Mockito.nullable(String.class),
-                    Mockito.any(TracingContext.class), Mockito.nullable(URI.class));
+            .listPath(anyString(), anyBoolean(), anyInt(),
+                    nullable(String.class),
+                    any(TracingContext.class), nullable(URI.class));
     client.deleteBlobPath(new Path("/testDir/dir1"),
             null, getTestTracingContext(fs, true));
     fs.delete(new Path("/testDir/dir1"), true);
-    Assertions.assertThat(fs.exists(new Path("/testDir/dir1")))
+    assertThat(fs.exists(new Path("/testDir/dir1")))
             .describedAs("FileStatus of the deleted directory should not exist")
             .isFalse();
   }
@@ -561,13 +569,13 @@ public class ITestAzureBlobFileSystemDelete extends
     client.deleteBlobPath(new Path("/testDir/"),
             null, getTestTracingContext(fs, true));
     fs.delete(new Path("/testDir/dir1"), true);
-    Assertions.assertThat(fs.exists(new Path("/testDir/dir1")))
+    assertThat(fs.exists(new Path("/testDir/dir1")))
             .describedAs("Deleted directory should not exist")
             .isFalse();
-    Assertions.assertThat(fs.exists(new Path("/testDir/dir1/file1")))
+    assertThat(fs.exists(new Path("/testDir/dir1/file1")))
             .describedAs("Child of a deleted directory should not be present")
             .isFalse();
-    Assertions.assertThat(fs.exists(new Path("/testDir")))
+    assertThat(fs.exists(new Path("/testDir")))
             .describedAs("Parent Implicit directory should exist")
             .isTrue();
   }
@@ -581,21 +589,21 @@ public class ITestAzureBlobFileSystemDelete extends
    */
   @Test
   public void testDeleteParallelBlobFailure() throws Exception {
-    AzureBlobFileSystem fs = Mockito.spy(getFileSystem());
+    AzureBlobFileSystem fs = spy(getFileSystem());
     assumeBlobServiceType();
-    AbfsBlobClient client = Mockito.spy((AbfsBlobClient) fs.getAbfsClient());
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+    AbfsBlobClient client = spy((AbfsBlobClient) fs.getAbfsClient());
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
     store.setClient(client);
-    Mockito.doReturn(store).when(fs).getAbfsStore();
+    doReturn(store).when(fs).getAbfsStore();
     fs.mkdirs(new Path("/testDir"));
     fs.create(new Path("/testDir/file1"));
     fs.create(new Path("/testDir/file2"));
     fs.create(new Path("/testDir/file3"));
-    Mockito.doThrow(
+    doThrow(
                     new AbfsRestOperationException(HTTP_FORBIDDEN, "", "", new Exception()))
             .when(client)
-            .deleteBlobPath(Mockito.any(Path.class), Mockito.nullable(String.class),
-                    Mockito.any(TracingContext.class));
+            .deleteBlobPath(any(Path.class), nullable(String.class),
+                    any(TracingContext.class));
     LambdaTestUtils.intercept(
             AccessDeniedException.class,
             () -> {
@@ -614,7 +622,7 @@ public class ITestAzureBlobFileSystemDelete extends
   public void testDeleteRootWithNonRecursion() throws Exception {
     AzureBlobFileSystem fs = getFileSystem();
     fs.mkdirs(new Path("/testDir"));
-    Assertions.assertThat(fs.delete(new Path(ROOT_PATH), false)).isFalse();
+    assertThat(fs.delete(new Path(ROOT_PATH), false)).isFalse();
   }
 
   /**
@@ -627,8 +635,8 @@ public class ITestAzureBlobFileSystemDelete extends
   @Test
   public void testProducerStopOnDeleteFailure() throws Exception {
     assumeBlobServiceType();
-    Configuration configuration = Mockito.spy(getRawConfiguration());
-    AzureBlobFileSystem fs = Mockito.spy(
+    Configuration configuration = spy(getRawConfiguration());
+    AzureBlobFileSystem fs = spy(
             (AzureBlobFileSystem) FileSystem.get(configuration));
     fs.mkdirs(new Path("/src"));
     ExecutorService executorService = Executors.newFixedThreadPool(10);
@@ -646,20 +654,20 @@ public class ITestAzureBlobFileSystemDelete extends
       future.get();
     }
     AbfsBlobClient client = (AbfsBlobClient) fs.getAbfsClient();
-    AbfsBlobClient spiedClient = Mockito.spy(client);
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+    AbfsBlobClient spiedClient = spy(client);
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
     store.setClient(spiedClient);
-    Mockito.doReturn(store).when(fs).getAbfsStore();
+    doReturn(store).when(fs).getAbfsStore();
     final int[] deleteCallInvocation = new int[1];
-    Mockito.doAnswer(answer -> {
+    doAnswer(answer -> {
               throw new AbfsRestOperationException(HTTP_FORBIDDEN, "", "",
                       new Exception());
             }).when(spiedClient)
-            .deleteBlobPath(Mockito.any(Path.class), Mockito.nullable(String.class),
-                    Mockito.any(TracingContext.class));
+            .deleteBlobPath(any(Path.class), nullable(String.class),
+                    any(TracingContext.class));
     AbfsClientTestUtil.mockGetDeleteBlobHandler(spiedClient,
             (blobDeleteHandler) -> {
-              Mockito.doAnswer(answer -> {
+              doAnswer(answer -> {
                         try {
                           answer.callRealMethod();
                         } catch (AbfsRestOperationException ex) {
@@ -674,7 +682,7 @@ public class ITestAzureBlobFileSystemDelete extends
               return null;
             });
     final int[] listCallInvocation = new int[1];
-    Mockito.doAnswer(answer -> {
+    doAnswer(answer -> {
               if (listCallInvocation[0] == 1) {
                 while (deleteCallInvocation[0] == 0) {}
               }
@@ -682,15 +690,15 @@ public class ITestAzureBlobFileSystemDelete extends
               return answer.callRealMethod();
             })
             .when(spiedClient)
-            .listPath(Mockito.anyString(), Mockito.anyBoolean(), Mockito.anyInt(),
-                    Mockito.nullable(String.class), Mockito.any(TracingContext.class), Mockito.nullable(URI.class));
+            .listPath(anyString(), anyBoolean(), anyInt(),
+                    nullable(String.class), any(TracingContext.class), nullable(URI.class));
     intercept(AccessDeniedException.class,
             () -> {
               fs.delete(new Path("/src"), true);
             });
-    Mockito.verify(spiedClient, Mockito.times(1))
-            .listPath(Mockito.anyString(), Mockito.anyBoolean(), Mockito.anyInt(),
-                    Mockito.nullable(String.class), Mockito.any(TracingContext.class), Mockito.nullable(URI.class));
+    verify(spiedClient, times(1))
+            .listPath(anyString(), anyBoolean(), anyInt(),
+                    nullable(String.class), any(TracingContext.class), nullable(URI.class));
   }
 
   /**
@@ -703,13 +711,13 @@ public class ITestAzureBlobFileSystemDelete extends
    */
   @Test
   public void testDeleteEmitDeletionCountInClientRequestId() throws Exception {
-    AzureBlobFileSystem fs = Mockito.spy(getFileSystem());
+    AzureBlobFileSystem fs = spy(getFileSystem());
     assumeBlobServiceType();
     AbfsBlobClient client = (AbfsBlobClient) fs.getAbfsClient();
-    AbfsBlobClient spiedClient = Mockito.spy(client);
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+    AbfsBlobClient spiedClient = spy(client);
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
     store.setClient(spiedClient);
-    Mockito.doReturn(store).when(fs).getAbfsStore();
+    doReturn(store).when(fs).getAbfsStore();
     String dirPathStr = "/testDir/dir1";
     fs.mkdirs(new Path(dirPathStr));
     ExecutorService executorService = Executors.newFixedThreadPool(5);
@@ -728,8 +736,8 @@ public class ITestAzureBlobFileSystemDelete extends
             fs.getAbfsStore().getAbfsConfiguration().getClientCorrelationId(),
             fs.getFileSystemId(), FSOperationType.DELETE, false, 0);
     fs.registerListener(tracingHeaderValidator);
-    Mockito.doAnswer(answer -> {
-              Mockito.doAnswer(deleteAnswer -> {
+    doAnswer(answer -> {
+              doAnswer(deleteAnswer -> {
                         if (dirPathStr.equalsIgnoreCase(
                                 ((Path) deleteAnswer.getArgument(0)).toUri().getPath())) {
                           tracingHeaderValidator.setOperatedBlobCount(BLOB_COUNT);
@@ -740,14 +748,14 @@ public class ITestAzureBlobFileSystemDelete extends
                         return deleteAnswer.callRealMethod();
                       })
                       .when(spiedClient)
-                      .deleteBlobPath(Mockito.any(Path.class),
-                              Mockito.nullable(String.class),
-                              Mockito.any(TracingContext.class));
+                      .deleteBlobPath(any(Path.class),
+                              nullable(String.class),
+                              any(TracingContext.class));
               return answer.callRealMethod();
             })
             .when(store)
-            .delete(Mockito.any(Path.class), Mockito.anyBoolean(),
-                    Mockito.any(TracingContext.class));
+            .delete(any(Path.class), anyBoolean(),
+                    any(TracingContext.class));
     fs.delete(new Path(dirPathStr), true);
   }
 }

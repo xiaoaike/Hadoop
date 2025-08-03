@@ -21,10 +21,6 @@ package org.apache.hadoop.fs.azurebfs;
 import java.util.Arrays;
 import java.util.Random;
 
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.Parameterized;
-
 import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.FSDataOutputStream;
 import org.apache.hadoop.fs.Path;
@@ -34,6 +30,8 @@ import org.apache.hadoop.fs.azurebfs.services.AbfsOutputStream;
 import org.apache.hadoop.fs.azurebfs.constants.HttpOperationType;
 import org.apache.hadoop.fs.azurebfs.utils.TracingHeaderValidator;
 import org.apache.hadoop.fs.statistics.IOStatisticsSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.apache.hadoop.fs.CommonConfigurationKeys.IOSTATISTICS_LOGGING_LEVEL_INFO;
 import static org.apache.hadoop.fs.azurebfs.constants.FileSystemConfigurations.APPENDBLOB_MAX_WRITE_BUFFER_SIZE;
@@ -47,16 +45,18 @@ import static org.apache.hadoop.fs.statistics.IOStatisticsLogging.logIOStatistic
  * Uses package-private methods in AbfsConfiguration, which is why it is in
  * this package.
  */
-@RunWith(Parameterized.class)
 public class ITestAbfsReadWriteAndSeek extends AbstractAbfsScaleTest {
   private static final String TEST_PATH = "/testfile";
+
+  public ITestAbfsReadWriteAndSeek() throws Exception {
+    super();
+  }
 
   /**
    * Parameterize on read buffer size and readahead.
    * For test performance, a full x*y test matrix is not used.
    * @return the test parameters
    */
-  @Parameterized.Parameters(name = "Size={0}-readahead={1}-Client={2}")
   public static Iterable<Object[]> sizes() {
     return Arrays.asList(new Object[][]{
         {
@@ -112,19 +112,23 @@ public class ITestAbfsReadWriteAndSeek extends AbstractAbfsScaleTest {
     });
   }
 
-  private final int size;
-  private final boolean readaheadEnabled;
-  private final HttpOperationType httpOperationType;
+  private int size;
+  private boolean readaheadEnabled;
+  private HttpOperationType httpOperationType;
 
-  public ITestAbfsReadWriteAndSeek(final int size,
-      final boolean readaheadEnabled, final HttpOperationType httpOperationType) throws Exception {
-    this.size = size;
-    this.readaheadEnabled = readaheadEnabled;
-    this.httpOperationType = httpOperationType;
+  public void initITestAbfsReadWriteAndSeek(int pSize,
+      boolean pReadaheadEnabled, HttpOperationType pHttpOperationType)
+    throws Exception {
+    this.size = pSize;
+    this.readaheadEnabled = pReadaheadEnabled;
+    this.httpOperationType = pHttpOperationType;
   }
 
-  @Test
-  public void testReadAndWriteWithDifferentBufferSizesAndSeek() throws Exception {
+  @ParameterizedTest(name = "Size={0}-readahead={1}-Client={2}")
+  @MethodSource("sizes")
+  public void testReadAndWriteWithDifferentBufferSizesAndSeek(int pSize,
+    boolean pReadaheadEnabled, HttpOperationType pHttpOperationType) throws Exception {
+    initITestAbfsReadWriteAndSeek(pSize, pReadaheadEnabled, pHttpOperationType);
     testReadWriteAndSeek(size);
   }
 
@@ -172,12 +176,15 @@ public class ITestAbfsReadWriteAndSeek extends AbstractAbfsScaleTest {
     }
     logIOStatisticsAtLevel(LOG, IOSTATISTICS_LOGGING_LEVEL_INFO, statisticsSource);
 
-    assertNotEquals("data read in final read()", -1, result);
+    assertNotEquals(-1, result, "data read in final read()");
     assertArrayEquals(readBuffer, b);
   }
 
-  @Test
-  public void testReadAheadRequestID() throws java.io.IOException {
+  @ParameterizedTest(name = "Size={0}-readahead={1}-Client={2}")
+  @MethodSource("sizes")
+  public void testReadAheadRequestID(int pSize,
+    boolean pReadaheadEnabled, HttpOperationType pHttpOperationType) throws Exception {
+    initITestAbfsReadWriteAndSeek(pSize, pReadaheadEnabled, pHttpOperationType);
     final AzureBlobFileSystem fs = getFileSystem();
     final AbfsConfiguration abfsConfiguration = fs.getAbfsStore().getAbfsConfiguration();
     int bufferSize = MIN_BUFFER_SIZE;

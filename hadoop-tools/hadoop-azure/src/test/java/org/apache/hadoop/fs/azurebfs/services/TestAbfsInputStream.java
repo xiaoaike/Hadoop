@@ -28,8 +28,8 @@ import java.util.concurrent.ExecutionException;
 
 import org.apache.hadoop.fs.azurebfs.AbfsCountersImpl;
 import org.assertj.core.api.Assertions;
-import org.junit.Assert;
-import org.junit.Test;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import org.apache.hadoop.conf.Configuration;
@@ -86,6 +86,7 @@ public class TestAbfsInputStream extends
       REDUCED_READ_BUFFER_AGE_THRESHOLD * 10; // 30 sec
   private static final int ALWAYS_READ_BUFFER_SIZE_TEST_FILE_SIZE = 16 * ONE_MB;
 
+  @AfterEach
   @Override
   public void teardown() throws Exception {
     super.teardown();
@@ -229,12 +230,12 @@ public class TestAbfsInputStream extends
     FutureDataInputStreamBuilder builder = fs.openFile(path);
     builder.withFileStatus(fileStatus);
     FSDataInputStream in = builder.build().get();
-    assertEquals(String.format(
+    assertEquals(buf.length, in.read(readBuf), String.format(
         "Open with fileStatus [from %s result]: Incorrect number of bytes read",
-        source), buf.length, in.read(readBuf));
-    assertArrayEquals(String
-        .format("Open with fileStatus [from %s result]: Incorrect read data",
-            source), readBuf, buf);
+        source));
+    assertArrayEquals(readBuf, buf, String.format(
+        "Open with fileStatus [from %s result]: Incorrect read data",
+        source));
   }
 
   private void checkGetPathStatusCalls(Path testFile, FileStatus fileStatus,
@@ -668,8 +669,8 @@ public class TestAbfsInputStream extends
         ONE_KB,
         ONE_KB,
         new byte[ONE_KB]);
-    Assert.assertEquals("bytesRead should be zero when previously read "
-        + "ahead buffer had failed", 0, bytesRead);
+    assertEquals(0, bytesRead, "bytesRead should be zero when previously read "
+        + "ahead buffer had failed");
 
     // Stub returns success for the 5th read request, if ReadBuffers still
     // persisted request would have failed for position 0.
@@ -722,8 +723,8 @@ public class TestAbfsInputStream extends
         ONE_KB,
         new byte[ONE_KB]);
 
-    Assert.assertTrue("bytesRead should be non-zero from the "
-        + "buffer that was read-ahead", bytesRead > 0);
+    assertTrue(bytesRead > 0, "bytesRead should be non-zero from the "
+        + "buffer that was read-ahead");
 
     // Once created, mock will remember all interactions.
     // As the above read should not have triggered any server calls, total
@@ -804,17 +805,15 @@ public class TestAbfsInputStream extends
         .describedAs("Read should be of exact requested size")
         .isEqualTo(readRequestSize);
 
-    assertTrue("Data mismatch found in RAH1",
-        Arrays.equals(firstReadBuffer,
-            expectedFirstReadAheadBufferContents));
+    assertTrue(Arrays.equals(firstReadBuffer, expectedFirstReadAheadBufferContents),
+        "Data mismatch found in RAH1");
 
     Assertions.assertThat(inputStream.read(secondReadBuffer, 0, readAheadRequestSize))
         .describedAs("Read should be of exact requested size")
         .isEqualTo(readAheadRequestSize);
 
-    assertTrue("Data mismatch found in RAH2",
-        Arrays.equals(secondReadBuffer,
-            expectedSecondReadAheadBufferContents));
+    assertTrue(Arrays.equals(secondReadBuffer, expectedSecondReadAheadBufferContents),
+        "Data mismatch found in RAH2");
   }
 
   public AbfsInputStream testReadAheadConfigs(int readRequestSize,

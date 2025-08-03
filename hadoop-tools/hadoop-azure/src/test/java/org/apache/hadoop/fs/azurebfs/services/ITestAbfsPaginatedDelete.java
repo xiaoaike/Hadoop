@@ -24,7 +24,8 @@ import java.util.UUID;
 
 import org.assertj.core.api.Assertions;
 import org.junit.Assume;
-import org.junit.Test;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import org.apache.commons.lang3.StringUtils;
@@ -93,6 +94,7 @@ public class ITestAbfsPaginatedDelete extends AbstractAbfsIntegrationTest {
    * Create file system instances for both super-user and test user.
    * @throws Exception
    */
+  @BeforeEach
   @Override
   public void setup() throws Exception {
     super.setup();

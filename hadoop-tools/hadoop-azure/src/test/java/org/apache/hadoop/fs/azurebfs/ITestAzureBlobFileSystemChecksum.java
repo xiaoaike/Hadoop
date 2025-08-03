@@ -25,10 +25,7 @@ import java.util.HashSet;
 
 import org.apache.commons.codec.binary.Base64;
 import org.apache.hadoop.fs.azurebfs.contracts.services.AzureServiceErrorCode;
-import org.assertj.core.api.Assertions;
-import org.junit.Assume;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FSDataInputStream;
@@ -47,7 +44,11 @@ import static org.apache.hadoop.fs.azurebfs.constants.FileSystemConfigurations.B
 import static org.apache.hadoop.fs.azurebfs.constants.FileSystemConfigurations.ONE_MB;
 import static org.apache.hadoop.fs.azurebfs.contracts.services.AppendRequestParameters.Mode.APPEND_MODE;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.spy;
 
 /**
  * Test For Verifying Checksum Related Operations
@@ -76,7 +77,7 @@ public class ITestAzureBlobFileSystemChecksum extends AbstractAbfsIntegrationTes
   public void testAppendWithChecksumAtDifferentOffsets() throws Exception {
     AzureBlobFileSystem fs = getConfiguredFileSystem(MB_4, MB_4, true);
     if (!getIsNamespaceEnabled(fs)) {
-      Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+      assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
     }
     AbfsClient client = fs.getAbfsStore().getClientHandler().getIngressClient();
     Path path = path("testPath" + getMethodName());
@@ -116,20 +117,20 @@ public class ITestAzureBlobFileSystemChecksum extends AbstractAbfsIntegrationTes
   @Test
   public void testAbfsInvalidChecksumExceptionInAppend() throws Exception {
     AzureBlobFileSystem fs = getConfiguredFileSystem(MB_4, MB_4, true);
-    AbfsClient spiedClient = Mockito.spy(fs.getAbfsStore().getClientHandler().getIngressClient());
+    AbfsClient spiedClient = spy(fs.getAbfsStore().getClientHandler().getIngressClient());
     Path path = path("testPath" + getMethodName());
     AbfsOutputStream os = Mockito.spy((AbfsOutputStream) fs.create(path).getWrappedStream());
     byte[] data= generateRandomBytes(MB_4);
     String invalidMD5Hash = spiedClient.computeMD5Hash(
             INVALID_MD5_TEXT.getBytes(), 0, INVALID_MD5_TEXT.length());
-    Mockito.doReturn(invalidMD5Hash).when(spiedClient).computeMD5Hash(any(),
+    doReturn(invalidMD5Hash).when(spiedClient).computeMD5Hash(any(),
         any(Integer.class), any(Integer.class));
     Mockito.doReturn(invalidMD5Hash).when(os).getMd5();
     AbfsRestOperationException ex = intercept(AbfsInvalidChecksumException.class, () -> {
       appendWithOffsetHelper(os, spiedClient, path, data, fs, 0, 0, invalidMD5Hash);
     });
 
-    Assertions.assertThat(ex.getErrorCode())
+    assertThat(ex.getErrorCode())
         .describedAs("Exception Message should contain MD5Mismatch")
         .isEqualTo(AzureServiceErrorCode.MD5_MISMATCH);
     fs.close();
@@ -138,14 +139,14 @@ public class ITestAzureBlobFileSystemChecksum extends AbstractAbfsIntegrationTes
   @Test
   public void testAbfsInvalidChecksumExceptionInRead() throws Exception {
     AzureBlobFileSystem fs = getConfiguredFileSystem(MB_4, MB_4, true);
-    AbfsClient spiedClient = Mockito.spy(fs.getAbfsStore().getClient());
+    AbfsClient spiedClient = spy(fs.getAbfsStore().getClient());
     Path path = path("testPath" + getMethodName());
     byte[] data = generateRandomBytes(MB_3);
     createFileWithData(path, data, fs);
 
     String invalidMD5Hash = spiedClient.computeMD5Hash(
             INVALID_MD5_TEXT.getBytes(), 0, INVALID_MD5_TEXT.length());
-    Mockito.doReturn(invalidMD5Hash).when(spiedClient).computeMD5Hash(any(),
+    doReturn(invalidMD5Hash).when(spiedClient).computeMD5Hash(any(),
         any(Integer.class), any(Integer.class));
 
     intercept(AbfsInvalidChecksumException.class, () -> {
@@ -167,9 +168,9 @@ public class ITestAzureBlobFileSystemChecksum extends AbstractAbfsIntegrationTes
       in.read(bytesRead, 0, dataSize);
 
       // Verify that the data read is same as data written
-      Assertions.assertThat(bytesRead)
-              .describedAs("Bytes read with checksum enabled are not as expected")
-              .containsExactly(bytesUploaded);
+      assertThat(bytesRead)
+          .describedAs("Bytes read with checksum enabled are not as expected")
+          .containsExactly(bytesUploaded);
     }
   }
 
@@ -183,7 +184,8 @@ public class ITestAzureBlobFileSystemChecksum extends AbstractAbfsIntegrationTes
     String streamIdHash = Integer.toString(streamId.hashCode());
     String blockId = String.format("%d_%s", position, streamIdHash);
     byte[] blockIdByteArray = new byte[BLOCK_ID_LENGTH];
-    System.arraycopy(blockId.getBytes(), 0, blockIdByteArray, 0, Math.min(BLOCK_ID_LENGTH, blockId.length()));
+    System.arraycopy(blockId.getBytes(), 0, blockIdByteArray,
+        0, Math.min(BLOCK_ID_LENGTH, blockId.length()));
     return new String(Base64.encodeBase64(blockIdByteArray), StandardCharsets.UTF_8);
   }
 
@@ -235,7 +237,7 @@ public class ITestAzureBlobFileSystemChecksum extends AbstractAbfsIntegrationTes
 
     byte[] actual = Arrays.copyOfRange(readBuffer, offset, offset + readLength);
     byte[] expected = Arrays.copyOfRange(data, position, readLength + position);
-    Assertions.assertThat(actual)
+    assertThat(actual)
         .describedAs("Data read should be same as Data Written")
         .containsExactly(expected);
   }
@@ -259,9 +261,9 @@ public class ITestAzureBlobFileSystemChecksum extends AbstractAbfsIntegrationTes
       in.read(1, bytesRead, 1, MB_4);
 
       // Verify that the data read is same as data written
-      Assertions.assertThat(Arrays.copyOfRange(bytesRead, 1, MB_4))
-              .describedAs("Bytes read with checksum enabled are not as expected")
-              .containsExactly(Arrays.copyOfRange(bytesUploaded, 1, MB_4));
+      assertThat(Arrays.copyOfRange(bytesRead, 1, MB_4))
+          .describedAs("Bytes read with checksum enabled are not as expected")
+          .containsExactly(Arrays.copyOfRange(bytesUploaded, 1, MB_4));
     }
   }
 

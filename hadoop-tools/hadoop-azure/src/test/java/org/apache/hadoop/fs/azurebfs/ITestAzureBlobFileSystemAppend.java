@@ -33,10 +33,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Assume;
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.FSDataInputStream;
@@ -83,7 +80,22 @@ import static org.apache.hadoop.fs.store.DataBlocks.DATA_BLOCKS_BYTEBUFFER;
 import static org.apache.hadoop.fs.store.DataBlocks.DataBlock.DestState.Closed;
 import static org.apache.hadoop.fs.store.DataBlocks.DataBlock.DestState.Writing;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.anyBoolean;
+import static org.mockito.Mockito.anyInt;
+import static org.mockito.Mockito.anyLong;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Test append operations.
@@ -105,12 +117,14 @@ public class ITestAzureBlobFileSystemAppend extends
     super();
   }
 
-  @Test(expected = FileNotFoundException.class)
+  @Test
   public void testAppendDirShouldFail() throws Exception {
-    final AzureBlobFileSystem fs = getFileSystem();
-    final Path filePath = path(TEST_FILE_PATH);
-    fs.mkdirs(filePath);
-    fs.append(filePath, 0).close();
+    assertThrows(FileNotFoundException.class, () -> {
+      final AzureBlobFileSystem fs = getFileSystem();
+      final Path filePath = path(TEST_FILE_PATH);
+      fs.mkdirs(filePath);
+      fs.append(filePath, 0).close();
+    });
   }
 
   @Test
@@ -125,22 +139,25 @@ public class ITestAzureBlobFileSystemAppend extends
   }
 
 
-  @Test(expected = FileNotFoundException.class)
+  @Test
   public void testAppendFileAfterDelete() throws Exception {
-    final AzureBlobFileSystem fs = getFileSystem();
-    final Path filePath = path(TEST_FILE_PATH);
-    ContractTestUtils.touch(fs, filePath);
-    fs.delete(filePath, false);
-
-    fs.append(filePath).close();
+    assertThrows(FileNotFoundException.class, () -> {
+      final AzureBlobFileSystem fs = getFileSystem();
+      final Path filePath = path(TEST_FILE_PATH);
+      ContractTestUtils.touch(fs, filePath);
+      fs.delete(filePath, false);
+      fs.append(filePath).close();
+    });
   }
 
-  @Test(expected = FileNotFoundException.class)
+  @Test
   public void testAppendDirectory() throws Exception {
-    final AzureBlobFileSystem fs = getFileSystem();
-    final Path folderPath = path(TEST_FOLDER_PATH);
-    fs.mkdirs(folderPath);
-    fs.append(folderPath).close();
+    assertThrows(FileNotFoundException.class, () -> {
+      final AzureBlobFileSystem fs = getFileSystem();
+      final Path folderPath = path(TEST_FOLDER_PATH);
+      fs.mkdirs(folderPath);
+      fs.append(folderPath).close();
+    });
   }
 
   @Test
@@ -163,36 +180,36 @@ public class ITestAzureBlobFileSystemAppend extends
     for (String blockBufferType : blockBufferTypes) {
       Configuration configuration = new Configuration(getRawConfiguration());
       configuration.set(DATA_BLOCKS_BUFFER, blockBufferType);
-      try (AzureBlobFileSystem fs = Mockito.spy(
+      try (AzureBlobFileSystem fs = spy(
           (AzureBlobFileSystem) FileSystem.newInstance(configuration))) {
-        AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-        Mockito.doReturn(store).when(fs).getAbfsStore();
+        AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+        doReturn(store).when(fs).getAbfsStore();
         DataBlocks.DataBlock[] dataBlock = new DataBlocks.DataBlock[1];
-        Mockito.doAnswer(getBlobFactoryInvocation -> {
-          DataBlocks.BlockFactory factory = Mockito.spy(
+        doAnswer(getBlobFactoryInvocation -> {
+          DataBlocks.BlockFactory factory = spy(
               (DataBlocks.BlockFactory) getBlobFactoryInvocation.callRealMethod());
-          Mockito.doAnswer(factoryCreateInvocation -> {
-                dataBlock[0] = Mockito.spy(
+          doAnswer(factoryCreateInvocation -> {
+                dataBlock[0] = spy(
                     (DataBlocks.DataBlock) factoryCreateInvocation.callRealMethod());
                 return dataBlock[0];
               })
               .when(factory)
-              .create(Mockito.anyLong(), Mockito.anyInt(), Mockito.any(
+              .create(anyLong(), anyInt(), any(
                   BlockUploadStatistics.class));
           return factory;
         }).when(store).getBlockFactory();
         try (OutputStream os = fs.create(
             new Path(getMethodName() + "_" + blockBufferType))) {
           os.write(new byte[1]);
-          Assertions.assertThat(dataBlock[0].getState())
+          assertThat(dataBlock[0].getState())
               .describedAs(
                   "On write of data in outputStream, state should become Writing")
               .isEqualTo(Writing);
           os.close();
-          Mockito.verify(dataBlock[0], Mockito.times(1)).close();
-          Assertions.assertThat(dataBlock[0].getState())
+          verify(dataBlock[0], times(1)).close();
+          assertThat(dataBlock[0].getState())
               .describedAs(
-                  "On close of outputStream, state should become Closed")
+              "On close of outputStream, state should become Closed")
               .isEqualTo(Closed);
         }
       }
@@ -207,7 +224,7 @@ public class ITestAzureBlobFileSystemAppend extends
    */
   @Test
   public void testCreateOverDfsAppendOverBlob() throws IOException {
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
     final AzureBlobFileSystem fs = getFileSystem();
     Path testPath = path(TEST_FILE_PATH);
     AzureBlobFileSystemStore.Permissions permissions
@@ -224,7 +241,7 @@ public class ITestAzureBlobFileSystemAppend extends
     AzureIngressHandler ingressHandler
         = ((AbfsOutputStream) outputStream.getWrappedStream()).getIngressHandler();
     AbfsClient client = ingressHandler.getClient();
-    Assertions.assertThat(client)
+    assertThat(client)
         .as("Blob client was not used before fallback")
         .isInstanceOf(AbfsBlobClient.class);
     outputStream.write(TEN);
@@ -236,7 +253,7 @@ public class ITestAzureBlobFileSystemAppend extends
     AzureIngressHandler ingressHandlerFallback
         = ((AbfsOutputStream) outputStream.getWrappedStream()).getIngressHandler();
     AbfsClient clientFallback = ingressHandlerFallback.getClient();
-    Assertions.assertThat(clientFallback)
+    assertThat(clientFallback)
         .as("DFS client was not used after fallback")
         .isInstanceOf(AbfsDfsClient.class);
   }
@@ -246,7 +263,7 @@ public class ITestAzureBlobFileSystemAppend extends
    */
   @Test
   public void testMultipleAppendsQualifyForSwitch() throws Exception {
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
     final AzureBlobFileSystem fs = getFileSystem();
     Path testPath = path(TEST_FILE_PATH);
     AzureBlobFileSystemStore.Permissions permissions
@@ -301,7 +318,7 @@ public class ITestAzureBlobFileSystemAppend extends
     AzureIngressHandler ingressHandlerFallback
         = ((AbfsOutputStream) out1.getWrappedStream()).getIngressHandler();
     AbfsClient clientFallback = ingressHandlerFallback.getClient();
-    Assertions.assertThat(clientFallback)
+    assertThat(clientFallback)
         .as("DFS client was not used after fallback")
         .isInstanceOf(AbfsDfsClient.class);
   }
@@ -311,7 +328,7 @@ public class ITestAzureBlobFileSystemAppend extends
    */
   @Test
   public void testParallelWritesOnDfsAndBlob() throws Exception {
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
     final AzureBlobFileSystem fs = getFileSystem();
     Path testPath = path(TEST_FILE_PATH);
     Path testPath1 = path(TEST_FILE_PATH1);
@@ -368,7 +385,7 @@ public class ITestAzureBlobFileSystemAppend extends
    */
   @Test
   public void testCreateOverBlobAppendOverDfs() throws IOException {
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
     assumeDfsServiceType();
     Configuration conf = getRawConfiguration();
     conf.setBoolean(FS_AZURE_ENABLE_DFSTOBLOB_FALLBACK, true);
@@ -415,10 +432,10 @@ public class ITestAzureBlobFileSystemAppend extends
     conf.setBoolean(FS_AZURE_ENABLE_DFSTOBLOB_FALLBACK, true);
     conf.set(FS_AZURE_INGRESS_SERVICE_TYPE,
         String.valueOf(AbfsServiceType.DFS));
-    try (AzureBlobFileSystem fs = Mockito.spy(
+    try (AzureBlobFileSystem fs = spy(
         (AzureBlobFileSystem) FileSystem.newInstance(conf))) {
-      AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-      Mockito.doReturn(true).when(store).isAppendBlobKey(anyString());
+      AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+      doReturn(true).when(store).isAppendBlobKey(anyString());
 
       // Set abfsStore as our mocked value.
       Field privateField = AzureBlobFileSystem.class.getDeclaredField(
@@ -460,9 +477,9 @@ public class ITestAzureBlobFileSystemAppend extends
   public void testCreateAppendBlobOverDfsEndpointAppendOverBlob()
       throws IOException, NoSuchFieldException, IllegalAccessException {
     assumeHnsEnabled("FNS does not support append blob creation for DFS endpoint");
-    final AzureBlobFileSystem fs = Mockito.spy(getFileSystem());
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-    Mockito.doReturn(true).when(store).isAppendBlobKey(anyString());
+    final AzureBlobFileSystem fs = spy(getFileSystem());
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+    doReturn(true).when(store).isAppendBlobKey(anyString());
 
     // Set abfsStore as our mocked value.
     Field privateField = AzureBlobFileSystem.class.getDeclaredField(
@@ -484,7 +501,7 @@ public class ITestAzureBlobFileSystemAppend extends
     AzureIngressHandler ingressHandler
         = ((AbfsOutputStream) outputStream.getWrappedStream()).getIngressHandler();
     AbfsClient client = ingressHandler.getClient();
-    Assertions.assertThat(client)
+    assertThat(client)
         .as("Blob client was not used before fallback")
         .isInstanceOf(AbfsBlobClient.class);
     outputStream.write(TEN);
@@ -496,7 +513,7 @@ public class ITestAzureBlobFileSystemAppend extends
     AzureIngressHandler ingressHandlerFallback
         = ((AbfsOutputStream) outputStream.getWrappedStream()).getIngressHandler();
     AbfsClient clientFallback = ingressHandlerFallback.getClient();
-    Assertions.assertThat(clientFallback)
+    assertThat(clientFallback)
         .as("DFS client was not used after fallback")
         .isInstanceOf(AbfsDfsClient.class);
   }
@@ -526,11 +543,11 @@ public class ITestAzureBlobFileSystemAppend extends
       FSDataOutputStream outputStream = fs.append(testPath);
       AzureIngressHandler ingressHandler
           = ((AbfsOutputStream) outputStream.getWrappedStream()).getIngressHandler();
-      Assertions.assertThat(ingressHandler)
+      assertThat(ingressHandler)
           .as("Blob Ingress handler instance is not correct")
           .isInstanceOf(AzureBlobIngressHandler.class);
       AbfsClient client = ingressHandler.getClient();
-      Assertions.assertThat(client)
+      assertThat(client)
           .as("Blob client was not used correctly")
           .isInstanceOf(AbfsBlobClient.class);
 
@@ -546,86 +563,96 @@ public class ITestAzureBlobFileSystemAppend extends
       FSDataOutputStream outputStream1 = fs.append(testPath1);
       AzureIngressHandler ingressHandler1
           = ((AbfsOutputStream) outputStream1.getWrappedStream()).getIngressHandler();
-      Assertions.assertThat(ingressHandler1)
+      assertThat(ingressHandler1)
           .as("DFS Ingress handler instance is not correct")
           .isInstanceOf(AzureDFSIngressHandler.class);
       AbfsClient client1 = ingressHandler1.getClient();
-      Assertions.assertThat(client1)
+      assertThat(client1)
           .as("Dfs client was not used correctly")
           .isInstanceOf(AbfsDfsClient.class);
     }
   }
 
-  @Test(expected = FileNotFoundException.class)
+  @Test
   public void testAppendImplicitDirectory() throws Exception {
-    final AzureBlobFileSystem fs = getFileSystem();
-    final Path folderPath = new Path(TEST_FOLDER_PATH);
-    fs.mkdirs(folderPath);
-    fs.append(folderPath.getParent());
+    assertThrows(FileNotFoundException.class, () -> {
+      final AzureBlobFileSystem fs = getFileSystem();
+      final Path folderPath = new Path(TEST_FOLDER_PATH);
+      fs.mkdirs(folderPath);
+      fs.append(folderPath.getParent());
+    });
   }
 
-  @Test(expected = FileNotFoundException.class)
+  @Test
   public void testAppendFileNotExists() throws Exception {
-    final AzureBlobFileSystem fs = getFileSystem();
-    final Path folderPath = new Path(TEST_FOLDER_PATH);
-    fs.append(folderPath);
+    assertThrows(FileNotFoundException.class, () -> {
+      final AzureBlobFileSystem fs = getFileSystem();
+      final Path folderPath = new Path(TEST_FOLDER_PATH);
+      fs.append(folderPath);
+    });
   }
 
   /**
    * Create directory over dfs endpoint and append over blob endpoint.
    * Should return error as append is not supported for directory.
    * **/
-  @Test(expected = IOException.class)
+  @Test
   public void testCreateExplicitDirectoryOverDfsAppendOverBlob()
-      throws IOException {
-    final AzureBlobFileSystem fs = getFileSystem();
-    final Path folderPath = path(TEST_FOLDER_PATH);
-    AzureBlobFileSystemStore.Permissions permissions
-        = new AzureBlobFileSystemStore.Permissions(false,
-        FsPermission.getDefault(), FsPermission.getUMask(fs.getConf()));
-    fs.getAbfsStore().getClientHandler().getDfsClient().
-        createPath(makeQualified(folderPath).toUri().getPath(), false, false,
-            permissions, false, null,
-            null, getTestTracingContext(fs, true));
-    FSDataOutputStream outputStream = fs.append(folderPath);
-    outputStream.write(TEN);
-    outputStream.hsync();
+    throws IOException {
+    assertThrows(IOException.class, () -> {
+      final AzureBlobFileSystem fs = getFileSystem();
+      final Path folderPath = path(TEST_FOLDER_PATH);
+      AzureBlobFileSystemStore.Permissions permissions =
+        new AzureBlobFileSystemStore.Permissions(false,
+      FsPermission.getDefault(), FsPermission.getUMask(fs.getConf()));
+        fs.getAbfsStore().getClientHandler().getDfsClient().
+      createPath(makeQualified(folderPath).toUri().getPath(), false, false,
+         permissions, false, null,
+         null, getTestTracingContext(fs, true));
+         FSDataOutputStream outputStream = fs.append(folderPath);
+         outputStream.write(TEN);
+         outputStream.hsync();
+     });
   }
 
   /**
    * Recreate file between append and flush. Etag mismatch happens.
    **/
-  @Test(expected = IOException.class)
+  @Test
   public void testRecreateAppendAndFlush() throws IOException {
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
-    final AzureBlobFileSystem fs = getFileSystem();
-    final Path filePath = path(TEST_FILE_PATH);
-    fs.create(filePath);
-    Assume.assumeTrue(getIngressServiceType() == AbfsServiceType.BLOB);
-    FSDataOutputStream outputStream = fs.append(filePath);
-    outputStream.write(TEN);
-    try (AzureBlobFileSystem fs1
-        = (AzureBlobFileSystem) FileSystem.newInstance(getRawConfiguration());
-    FSDataOutputStream outputStream1 = fs1.create(filePath)) {
-      outputStream.hsync();
-    }
-  }
+    assertThrows(IOException.class, () -> {
+      assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
+      final AzureBlobFileSystem fs = getFileSystem();
+      final Path filePath = path(TEST_FILE_PATH);
+      fs.create(filePath);
+      assumeTrue(getIngressServiceType() == AbfsServiceType.BLOB);
+      FSDataOutputStream outputStream = fs.append(filePath);
+      outputStream.write(TEN);
+      try (AzureBlobFileSystem fs1 =
+        (AzureBlobFileSystem) FileSystem.newInstance(getRawConfiguration());
+        FSDataOutputStream outputStream1 = fs1.create(filePath)) {
+          outputStream.hsync();
+        }
+      });
+   }
 
   /**
    * Recreate directory between append and flush. Etag mismatch happens.
    **/
-  @Test(expected = IOException.class)
+  @Test
   public void testRecreateDirectoryAppendAndFlush() throws IOException {
-    final AzureBlobFileSystem fs = getFileSystem();
-    final Path filePath = path(TEST_FILE_PATH);
-    fs.create(filePath);
-    FSDataOutputStream outputStream = fs.append(filePath);
-    outputStream.write(TEN);
-    try (AzureBlobFileSystem fs1
-        = (AzureBlobFileSystem) FileSystem.newInstance(getRawConfiguration())) {
-      fs1.mkdirs(filePath);
-      outputStream.hsync();
-    }
+    assertThrows(IOException.class, () -> {
+      final AzureBlobFileSystem fs = getFileSystem();
+      final Path filePath = path(TEST_FILE_PATH);
+      fs.create(filePath);
+      FSDataOutputStream outputStream = fs.append(filePath);
+      outputStream.write(TEN);
+      try (AzureBlobFileSystem fs1 =
+        (AzureBlobFileSystem) FileSystem.newInstance(getRawConfiguration())) {
+        fs1.mkdirs(filePath);
+        outputStream.hsync();
+      }
+    });
   }
 
   /**
@@ -732,14 +759,14 @@ public class ITestAzureBlobFileSystemAppend extends
    **/
   @Test
   public void testParallelWriteOutputStreamClose() throws Exception {
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
     AzureBlobFileSystem fs = getFileSystem();
     final Path secondarytestfile = new Path("secondarytestfile");
     ExecutorService executorService = Executors.newFixedThreadPool(2);
     List<Future<?>> futures = new ArrayList<>();
 
     FSDataOutputStream out1 = fs.create(secondarytestfile);
-    Assume.assumeTrue(getIngressServiceType() == AbfsServiceType.BLOB);
+    assumeTrue(getIngressServiceType() == AbfsServiceType.BLOB);
     AbfsOutputStream outputStream1 = (AbfsOutputStream) out1.getWrappedStream();
     String fileETag = outputStream1.getIngressHandler().getETag();
     final byte[] b1 = new byte[8 * ONE_MB];
@@ -803,12 +830,12 @@ public class ITestAzureBlobFileSystemAppend extends
    **/
   @Test
   public void testEtagMismatch() throws Exception {
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
     AzureBlobFileSystem fs = getFileSystem();
     final Path filePath = path(TEST_FILE_PATH);
     FSDataOutputStream out1 = fs.create(filePath);
     FSDataOutputStream out2 = fs.create(filePath);
-    Assume.assumeTrue(getIngressServiceType() == AbfsServiceType.BLOB);
+    assumeTrue(getIngressServiceType() == AbfsServiceType.BLOB);
     out2.write(TEN);
     out2.hsync();
     out1.write(TEN);
@@ -819,7 +846,7 @@ public class ITestAzureBlobFileSystemAppend extends
   public void testAppendWithLease() throws Exception {
     final Path testFilePath = new Path(path(methodName.getMethodName()),
         TEST_FILE_PATH);
-    final AzureBlobFileSystem fs = Mockito.spy(
+    final AzureBlobFileSystem fs = spy(
         getCustomFileSystem(testFilePath.getParent(), 1));
     FsPermission permission = new FsPermission(FsAction.ALL, FsAction.ALL,
         FsAction.ALL);
@@ -860,26 +887,26 @@ public class ITestAzureBlobFileSystemAppend extends
    */
   @Test
   public void testIntermittentAppendFailureToBeReported() throws Exception {
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
-    try (AzureBlobFileSystem fs = Mockito.spy(
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
+    try (AzureBlobFileSystem fs = spy(
         (AzureBlobFileSystem) FileSystem.newInstance(getRawConfiguration()))) {
       assumeHnsDisabled();
-      AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+      AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
       assumeBlobServiceType();
 
-      AbfsClientHandler clientHandler = Mockito.spy(store.getClientHandler());
-      AbfsBlobClient blobClient = Mockito.spy(clientHandler.getBlobClient());
+      AbfsClientHandler clientHandler = spy(store.getClientHandler());
+      AbfsBlobClient blobClient = spy(clientHandler.getBlobClient());
 
-      Mockito.doReturn(clientHandler).when(store).getClientHandler();
-      Mockito.doReturn(blobClient).when(clientHandler).getBlobClient();
-      Mockito.doReturn(blobClient).when(clientHandler).getIngressClient();
+      doReturn(clientHandler).when(store).getClientHandler();
+      doReturn(blobClient).when(clientHandler).getBlobClient();
+      doReturn(blobClient).when(clientHandler).getIngressClient();
 
-      Mockito.doThrow(
+      doThrow(
               new AbfsRestOperationException(HTTP_UNAVAILABLE, "", "", new Exception()))
           .when(blobClient)
-          .append(Mockito.anyString(), Mockito.any(byte[].class), Mockito.any(
-                  AppendRequestParameters.class), Mockito.any(), Mockito.any(),
-              Mockito.any(TracingContext.class));
+          .append(anyString(), any(byte[].class), any(
+                  AppendRequestParameters.class), any(), any(),
+              any(TracingContext.class));
 
       byte[] bytes = new byte[1024 * 1024 * 8];
       new Random().nextBytes(bytes);
@@ -941,14 +968,14 @@ public class ITestAzureBlobFileSystemAppend extends
   private FSDataOutputStream createMockedOutputStream(AzureBlobFileSystem fs,
       Path path,
       AbfsClient client) throws IOException {
-    AbfsOutputStream abfsOutputStream = Mockito.spy(
+    AbfsOutputStream abfsOutputStream = spy(
         (AbfsOutputStream) fs.create(path).getWrappedStream());
-    AzureIngressHandler ingressHandler = Mockito.spy(
+    AzureIngressHandler ingressHandler = spy(
         abfsOutputStream.getIngressHandler());
-    Mockito.doReturn(ingressHandler).when(abfsOutputStream).getIngressHandler();
-    Mockito.doReturn(client).when(ingressHandler).getClient();
+    doReturn(ingressHandler).when(abfsOutputStream).getIngressHandler();
+    doReturn(client).when(ingressHandler).getClient();
 
-    FSDataOutputStream fsDataOutputStream = Mockito.spy(
+    FSDataOutputStream fsDataOutputStream = spy(
         new FSDataOutputStream(abfsOutputStream, null));
     return fsDataOutputStream;
   }
@@ -960,30 +987,30 @@ public class ITestAzureBlobFileSystemAppend extends
    */
   @Test
   public void testWriteAsyncOpFailedAfterCloseCalled() throws Exception {
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
-    try (AzureBlobFileSystem fs = Mockito.spy(
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
+    try (AzureBlobFileSystem fs = spy(
         (AzureBlobFileSystem) FileSystem.newInstance(getRawConfiguration()))) {
-      AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-      AbfsClientHandler clientHandler = Mockito.spy(store.getClientHandler());
-      AbfsBlobClient blobClient = Mockito.spy(clientHandler.getBlobClient());
-      AbfsDfsClient dfsClient = Mockito.spy(clientHandler.getDfsClient());
+      AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+      AbfsClientHandler clientHandler = spy(store.getClientHandler());
+      AbfsBlobClient blobClient = spy(clientHandler.getBlobClient());
+      AbfsDfsClient dfsClient = spy(clientHandler.getDfsClient());
 
       AbfsClient client = clientHandler.getIngressClient();
       if (clientHandler.getIngressClient() instanceof AbfsBlobClient) {
-        Mockito.doReturn(blobClient).when(clientHandler).getBlobClient();
-        Mockito.doReturn(blobClient).when(clientHandler).getIngressClient();
+        doReturn(blobClient).when(clientHandler).getBlobClient();
+        doReturn(blobClient).when(clientHandler).getIngressClient();
       } else {
-        Mockito.doReturn(dfsClient).when(clientHandler).getDfsClient();
-        Mockito.doReturn(dfsClient).when(clientHandler).getIngressClient();
+        doReturn(dfsClient).when(clientHandler).getDfsClient();
+        doReturn(dfsClient).when(clientHandler).getIngressClient();
       }
-      Mockito.doReturn(clientHandler).when(store).getClientHandler();
+      doReturn(clientHandler).when(store).getClientHandler();
 
       byte[] bytes = new byte[1024 * 1024 * 8];
       new Random().nextBytes(bytes);
 
       AtomicInteger count = new AtomicInteger(0);
 
-      Mockito.doAnswer(answer -> {
+      doAnswer(answer -> {
             count.incrementAndGet();
             while (count.get() < 2) {
               // No operation inside the loop
@@ -993,11 +1020,11 @@ public class ITestAzureBlobFileSystemAppend extends
                 new Exception());
           })
           .when(client instanceof AbfsBlobClient ? blobClient : dfsClient)
-          .append(Mockito.anyString(), Mockito.any(byte[].class), Mockito.any(
-                  AppendRequestParameters.class), Mockito.any(), Mockito.any(),
-              Mockito.any(TracingContext.class));
+          .append(anyString(), any(byte[].class), any(
+                  AppendRequestParameters.class), any(), any(),
+              any(TracingContext.class));
 
-      Mockito.doAnswer(answer -> {
+      doAnswer(answer -> {
             count.incrementAndGet();
             while (count.get() < 2) {
               // No operation inside the loop
@@ -1007,9 +1034,9 @@ public class ITestAzureBlobFileSystemAppend extends
                 new Exception());
           })
           .when(client instanceof AbfsBlobClient ? blobClient : dfsClient)
-          .append(Mockito.anyString(), Mockito.any(byte[].class), Mockito.any(
-                  AppendRequestParameters.class), Mockito.any(), Mockito.any(),
-              Mockito.any(TracingContext.class));
+          .append(anyString(), any(byte[].class), any(
+                  AppendRequestParameters.class), any(), any(),
+              any(TracingContext.class));
 
       FSDataOutputStream os = createMockedOutputStream(fs,
           new Path("/test/file"),
@@ -1050,23 +1077,23 @@ public class ITestAzureBlobFileSystemAppend extends
    */
   @Test
   public void testFlushSuccessWithConnectionResetOnResponseValidMd5() throws Exception {
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
     // Create a spy of AzureBlobFileSystem
-    try (AzureBlobFileSystem fs = Mockito.spy(
+    try (AzureBlobFileSystem fs = spy(
         (AzureBlobFileSystem) FileSystem.newInstance(getRawConfiguration()))) {
       assumeHnsDisabled();
       // Create a spy of AzureBlobFileSystemStore
-      AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+      AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
       assumeBlobServiceType();
 
       // Create spies for the client handler and blob client
-      AbfsClientHandler clientHandler = Mockito.spy(store.getClientHandler());
-      AbfsBlobClient blobClient = Mockito.spy(clientHandler.getBlobClient());
+      AbfsClientHandler clientHandler = spy(store.getClientHandler());
+      AbfsBlobClient blobClient = spy(clientHandler.getBlobClient());
 
       // Set up the spies to return the mocked objects
-      Mockito.doReturn(clientHandler).when(store).getClientHandler();
-      Mockito.doReturn(blobClient).when(clientHandler).getBlobClient();
-      Mockito.doReturn(blobClient).when(clientHandler).getIngressClient();
+      doReturn(clientHandler).when(store).getClientHandler();
+      doReturn(blobClient).when(clientHandler).getBlobClient();
+      doReturn(blobClient).when(clientHandler).getIngressClient();
       AtomicInteger flushCount = new AtomicInteger(0);
       FSDataOutputStream os = createMockedOutputStream(fs,
           new Path("/test/file"), blobClient);
@@ -1079,56 +1106,57 @@ public class ITestAzureBlobFileSystemAppend extends
       String blockId = out.getBlockManager().getActiveBlock().getBlockId();
       String blockListXml = generateBlockListXml(blockId);
 
-      Mockito.doAnswer(answer -> {
+      doAnswer(answer -> {
         // Set up the mock for the flush operation
         AbfsClientTestUtil.setMockAbfsRestOperationForFlushOperation(blobClient,
             eTag, blockListXml, out,
             (httpOperation) -> {
-              Mockito.doAnswer(invocation -> {
+              doAnswer(invocation -> {
                 // Call the real processResponse method
                 invocation.callRealMethod();
 
                 int currentCount = flushCount.incrementAndGet();
                 if (currentCount == 1) {
-                  Mockito.when(httpOperation.getStatusCode())
+                  when(httpOperation.getStatusCode())
                       .thenReturn(
                           HTTP_INTERNAL_ERROR); // Status code 500 for Internal Server Error
-                  Mockito.when(httpOperation.getStorageErrorMessage())
+                  when(httpOperation.getStorageErrorMessage())
                       .thenReturn("CONNECTION_RESET"); // Error message
                   throw new IOException("Connection Reset");
                 }
                 return null;
               }).when(httpOperation).processResponse(
-                  Mockito.nullable(byte[].class),
-                  Mockito.anyInt(),
-                  Mockito.anyInt()
+                  nullable(byte[].class),
+                  anyInt(),
+                  anyInt()
               );
 
               return httpOperation;
             });
         return answer.callRealMethod();
       }).when(blobClient).flush(
-          Mockito.any(byte[].class),
-          Mockito.anyString(),
-          Mockito.anyBoolean(),
-          Mockito.nullable(String.class),
-          Mockito.nullable(String.class),
-          Mockito.anyString(),
-          Mockito.nullable(ContextEncryptionAdapter.class),
-          Mockito.any(TracingContext.class), Mockito.nullable(String.class)
+          any(byte[].class),
+          anyString(),
+          anyBoolean(),
+          nullable(String.class),
+          nullable(String.class),
+          anyString(),
+          nullable(ContextEncryptionAdapter.class),
+          any(TracingContext.class)
       );
 
       out.hsync();
       out.close();
-      Mockito.verify(blobClient, Mockito.times(1)).flush(
-          Mockito.any(byte[].class),
-          Mockito.anyString(),
-          Mockito.anyBoolean(),
-          Mockito.nullable(String.class),
-          Mockito.nullable(String.class),
-          Mockito.anyString(),
-          Mockito.nullable(ContextEncryptionAdapter.class),
-          Mockito.any(TracingContext.class), Mockito.nullable(String.class));
+      
+      verify(blobClient, times(1)).flush(
+          any(byte[].class),
+          anyString(),
+          anyBoolean(),
+          nullable(String.class),
+          nullable(String.class),
+          anyString(),
+          nullable(ContextEncryptionAdapter.class),
+          any(TracingContext.class));
     }
   }
 
@@ -1146,24 +1174,24 @@ public class ITestAzureBlobFileSystemAppend extends
    */
   @Test
   public void testFlushSuccessWithConnectionResetOnResponseInvalidMd5() throws Exception {
-    Assume.assumeFalse("Not valid for APPEND BLOB", isAppendBlobEnabled());
+    assumeFalse(isAppendBlobEnabled(), "Not valid for APPEND BLOB");
     // Create a spy of AzureBlobFileSystem
-    try (AzureBlobFileSystem fs = Mockito.spy(
+    try (AzureBlobFileSystem fs = spy(
         (AzureBlobFileSystem) FileSystem.newInstance(getRawConfiguration()))) {
       assumeHnsDisabled();
 
       // Create a spy of AzureBlobFileSystemStore
-      AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
+      AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
       assumeBlobServiceType();
 
       // Create spies for the client handler and blob client
-      AbfsClientHandler clientHandler = Mockito.spy(store.getClientHandler());
-      AbfsBlobClient blobClient = Mockito.spy(clientHandler.getBlobClient());
+      AbfsClientHandler clientHandler = spy(store.getClientHandler());
+      AbfsBlobClient blobClient = spy(clientHandler.getBlobClient());
 
       // Set up the spies to return the mocked objects
-      Mockito.doReturn(clientHandler).when(store).getClientHandler();
-      Mockito.doReturn(blobClient).when(clientHandler).getBlobClient();
-      Mockito.doReturn(blobClient).when(clientHandler).getIngressClient();
+      doReturn(clientHandler).when(store).getClientHandler();
+      doReturn(blobClient).when(clientHandler).getBlobClient();
+      doReturn(blobClient).when(clientHandler).getIngressClient();
       AtomicInteger flushCount = new AtomicInteger(0);
       FSDataOutputStream os = createMockedOutputStream(fs,
           new Path("/test/file"), blobClient);
@@ -1176,48 +1204,49 @@ public class ITestAzureBlobFileSystemAppend extends
       String blockId = out.getBlockManager().getActiveBlock().getBlockId();
       String blockListXml = generateBlockListXml(blockId);
 
-      Mockito.doAnswer(answer -> {
+      doAnswer(answer -> {
         // Set up the mock for the flush operation
         AbfsClientTestUtil.setMockAbfsRestOperationForFlushOperation(blobClient,
             eTag, blockListXml, out,
             (httpOperation) -> {
-              Mockito.doAnswer(invocation -> {
+              doAnswer(invocation -> {
                 // Call the real processResponse method
                 invocation.callRealMethod();
 
                 int currentCount = flushCount.incrementAndGet();
                 if (currentCount == 1) {
-                  Mockito.when(httpOperation.getStatusCode())
+                  when(httpOperation.getStatusCode())
                       .thenReturn(
                           HTTP_INTERNAL_ERROR); // Status code 500 for Internal Server Error
-                  Mockito.when(httpOperation.getStorageErrorMessage())
+                  when(httpOperation.getStorageErrorMessage())
                       .thenReturn("CONNECTION_RESET"); // Error message
                   throw new IOException("Connection Reset");
                 } else if (currentCount == 2) {
-                  Mockito.when(httpOperation.getStatusCode())
+                  when(httpOperation.getStatusCode())
                       .thenReturn(HTTP_OK);
-                  Mockito.when(httpOperation.getStorageErrorMessage())
+                  when(httpOperation.getStorageErrorMessage())
                       .thenReturn("HTTP_OK");
                 }
                 return null;
               }).when(httpOperation).processResponse(
-                  Mockito.nullable(byte[].class),
-                  Mockito.anyInt(),
-                  Mockito.anyInt()
+                  nullable(byte[].class),
+                  anyInt(),
+                  anyInt()
               );
 
               return httpOperation;
             });
         return answer.callRealMethod();
       }).when(blobClient).flush(
-          Mockito.any(byte[].class),
-          Mockito.anyString(),
-          Mockito.anyBoolean(),
-          Mockito.nullable(String.class),
-          Mockito.nullable(String.class),
-          Mockito.anyString(),
-          Mockito.nullable(ContextEncryptionAdapter.class),
-          Mockito.any(TracingContext.class), Mockito.nullable(String.class)
+          any(byte[].class),
+          anyString(),
+          anyBoolean(),
+          nullable(String.class),
+          nullable(String.class),
+          anyString(),
+          nullable(ContextEncryptionAdapter.class),
+          any(TracingContext.class)
+        
       );
 
       FSDataOutputStream os1 = createMockedOutputStream(fs,

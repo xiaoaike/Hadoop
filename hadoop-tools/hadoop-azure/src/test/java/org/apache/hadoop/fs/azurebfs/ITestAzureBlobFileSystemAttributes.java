@@ -22,8 +22,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.EnumSet;
 
-import org.assertj.core.api.Assertions;
-import org.junit.Test;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.XAttrSetFlag;
@@ -36,6 +35,7 @@ import static java.net.HttpURLConnection.HTTP_BAD_REQUEST;
 import static java.net.HttpURLConnection.HTTP_NOT_FOUND;
 import static org.apache.hadoop.fs.azurebfs.constants.AbfsHttpConstants.ROOT_PATH;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Test attribute operations.
@@ -111,7 +111,7 @@ public class ITestAzureBlobFileSystemAttributes extends AbstractAbfsIntegrationT
       fs.getXAttr(testPath, attributeName);
     });
 
-    Assertions.assertThat(ex.getStatusCode())
+    assertThat(ex.getStatusCode())
         .describedAs("GetXAttr() on root should fail with Bad Request")
         .isEqualTo(HTTP_BAD_REQUEST);
 
@@ -119,7 +119,7 @@ public class ITestAzureBlobFileSystemAttributes extends AbstractAbfsIntegrationT
       fs.setXAttr(testPath, attributeName, attributeValue, CREATE_FLAG);
     });
 
-    Assertions.assertThat(ex.getStatusCode())
+    assertThat(ex.getStatusCode())
         .describedAs("SetXAttr() on root should fail with Bad Request")
         .isEqualTo(HTTP_BAD_REQUEST);
   }
@@ -235,18 +235,16 @@ public class ITestAzureBlobFileSystemAttributes extends AbstractAbfsIntegrationT
   }
 
   private void assertAttributeNull(byte[] rv) {
-    Assertions.assertThat(rv)
+    assertThat(rv)
         .describedAs("Cannot get attribute before setting it")
         .isNull();
   }
 
   public static void assertAttributeEqual(AzureBlobFileSystem fs, byte[] rv, byte[] attributeValue,
       String decodedAttributeValue) throws Exception {
-    Assertions.assertThat(rv)
+    assertThat(rv)
         .describedAs("Retrieved Attribute Does not Matches in Encoded Form")
         .containsExactly(attributeValue);
-    Assertions.assertThat(fs.getAbfsStore().decodeAttribute(rv))
-        .describedAs("Retrieved Attribute Does not Matches in Decoded Form")
-        .isEqualTo(decodedAttributeValue);
+    assertThat(getFileSystem().getAbfsStore().decodeAttribute(rv))
   }
 }

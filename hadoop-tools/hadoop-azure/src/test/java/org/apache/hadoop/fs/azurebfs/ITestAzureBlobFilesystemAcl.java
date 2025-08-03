@@ -25,9 +25,8 @@ import java.io.FileNotFoundException;
 import java.util.List;
 import java.util.UUID;
 
-import org.junit.Assume;
-import org.junit.Ignore;
-import org.junit.Test;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
@@ -42,7 +41,6 @@ import org.apache.hadoop.fs.permission.FsAction;
 import org.apache.hadoop.fs.permission.FsPermission;
 
 import static org.apache.hadoop.fs.contract.ContractTestUtils.assertPathExists;
-import static org.junit.Assume.assumeTrue;
 
 import static org.apache.hadoop.fs.permission.AclEntryScope.ACCESS;
 import static org.apache.hadoop.fs.permission.AclEntryScope.DEFAULT;
@@ -51,6 +49,7 @@ import static org.apache.hadoop.fs.permission.AclEntryType.GROUP;
 import static org.apache.hadoop.fs.permission.AclEntryType.OTHER;
 import static org.apache.hadoop.fs.permission.AclEntryType.MASK;
 import static org.apache.hadoop.fs.azurebfs.utils.AclTestHelpers.aclEntry;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Test acl operations.
@@ -256,30 +255,33 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
     assertPermission(fs, (short) 01750);
   }
 
-  @Test(expected=FileNotFoundException.class)
+  @Test
   public void testModifyAclEntriesPathNotFound() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    // Path has not been created.
-    List<AclEntry> aclSpec = Lists.newArrayList(
-        aclEntry(ACCESS, USER, ALL),
-        aclEntry(ACCESS, USER, FOO, ALL),
-        aclEntry(ACCESS, GROUP, READ_EXECUTE),
-        aclEntry(ACCESS, OTHER, NONE));
-    fs.modifyAclEntries(path, aclSpec);
+    assertThrows(FileNotFoundException.class, () -> {
+      final AzureBlobFileSystem fs = this.getFileSystem();
+      assumeTrue(getIsNamespaceEnabled(fs));
+      path = new Path(testRoot, UUID.randomUUID().toString());
+      List<AclEntry> aclSpec = Lists.newArrayList(
+      aclEntry(ACCESS, USER, ALL),
+      aclEntry(ACCESS, USER, FOO, ALL),
+      aclEntry(ACCESS, GROUP, READ_EXECUTE),
+      aclEntry(ACCESS, OTHER, NONE));
+      fs.modifyAclEntries(path, aclSpec);
+    });
   }
 
-  @Test (expected=Exception.class)
+  @Test
   public void testModifyAclEntriesDefaultOnFile() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    fs.create(path).close();
-    fs.setPermission(path, FsPermission.createImmutable((short) RW_R));
-    List<AclEntry> aclSpec = Lists.newArrayList(
+    assertThrows(Exception.class, () -> {
+      final AzureBlobFileSystem fs = this.getFileSystem();
+      assumeTrue(getIsNamespaceEnabled(fs));
+      path = new Path(testRoot, UUID.randomUUID().toString());
+      fs.create(path).close();
+      fs.setPermission(path, FsPermission.createImmutable((short) RW_R));
+      List<AclEntry> aclSpec = Lists.newArrayList(
         aclEntry(DEFAULT, USER, FOO, ALL));
-    fs.modifyAclEntries(path, aclSpec);
+      fs.modifyAclEntries(path, aclSpec);
+    });
   }
 
   @Test
@@ -327,20 +329,20 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
     assertPermission(fs, (short) RW_X);
   }
 
-  @Test(expected=PathIOException.class)
+  @Test
   public void testModifyAclEntriesWithDuplicateEntries() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
-    List<AclEntry> aclSpec = Lists.newArrayList(
-        aclEntry(ACCESS, MASK, EXECUTE));
-    fs.setAcl(path, aclSpec);
-
-    List<AclEntry> modifyAclSpec = Lists.newArrayList(
-        aclEntry(ACCESS, USER, READ_WRITE),
-        aclEntry(ACCESS, USER, READ_WRITE));
-    fs.modifyAclEntries(path, modifyAclSpec);
+    assertThrows(PathIOException.class, () -> {
+        final AzureBlobFileSystem fs = this.getFileSystem();
+        assumeTrue(getIsNamespaceEnabled(fs));
+        path = new Path(testRoot, UUID.randomUUID().toString());
+        FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
+        List<AclEntry> aclSpec = Lists.newArrayList(
+            aclEntry(ACCESS, MASK, EXECUTE));
+        fs.setAcl(path, aclSpec);
+        List<AclEntry> modifyAclSpec = Lists.newArrayList(
+            aclEntry(ACCESS, USER, READ_WRITE), aclEntry(ACCESS, USER, READ_WRITE));
+        fs.modifyAclEntries(path, modifyAclSpec);
+    });
   }
 
   @Test
@@ -502,59 +504,61 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
     assertPermission(fs, (short) 01750);
   }
 
-  @Test(expected=FileNotFoundException.class)
+  @Test
   public void testRemoveAclEntriesPathNotFound() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    // Path has not been created.
-    List<AclEntry> aclSpec = Lists.newArrayList(
-        aclEntry(ACCESS, USER, FOO));
-    fs.removeAclEntries(path, aclSpec);
+    assertThrows(FileNotFoundException.class, () -> {
+      final AzureBlobFileSystem fs = this.getFileSystem();
+      assumeTrue(getIsNamespaceEnabled(fs));
+      path = new Path(testRoot, UUID.randomUUID().toString());
+      List<AclEntry> aclSpec = Lists.newArrayList(
+          aclEntry(ACCESS, USER, FOO));
+      fs.removeAclEntries(path, aclSpec);
+    });
   }
 
-  @Test(expected=PathIOException.class)
+  @Test
   public void testRemoveAclEntriesAccessMask() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
-    List<AclEntry> aclSpec = Lists.newArrayList(
-        aclEntry(ACCESS, MASK, EXECUTE),
-        aclEntry(ACCESS, USER, FOO, ALL));
-    fs.setAcl(path, aclSpec);
-
-    fs.removeAclEntries(path, Lists.newArrayList(aclEntry(ACCESS, MASK, NONE)));
+    assertThrows(PathIOException.class, () -> {
+      final AzureBlobFileSystem fs = this.getFileSystem();
+      assumeTrue(getIsNamespaceEnabled(fs));
+      path = new Path(testRoot, UUID.randomUUID().toString());
+      FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
+      List<AclEntry> aclSpec = Lists.newArrayList(aclEntry(ACCESS, MASK, EXECUTE),
+          aclEntry(ACCESS, USER, FOO, ALL));
+      fs.setAcl(path, aclSpec);
+      fs.removeAclEntries(path, Lists.newArrayList(aclEntry(ACCESS, MASK, NONE)));
+    });
   }
 
-  @Test(expected=PathIOException.class)
+  @Test
   public void testRemoveAclEntriesDefaultMask() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
-    List<AclEntry> aclSpec = Lists.newArrayList(
-        aclEntry(DEFAULT, MASK, EXECUTE),
-        aclEntry(DEFAULT, USER, FOO, ALL));
-    fs.setAcl(path, aclSpec);
-
-    fs.removeAclEntries(path, Lists.newArrayList(aclEntry(DEFAULT, MASK, NONE)));
+    assertThrows(PathIOException.class, () -> {
+      final AzureBlobFileSystem fs = this.getFileSystem();
+      assumeTrue(getIsNamespaceEnabled(fs));
+      path = new Path(testRoot, UUID.randomUUID().toString());
+      FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
+      List<AclEntry> aclSpec = Lists.newArrayList(aclEntry(DEFAULT, MASK, EXECUTE),
+          aclEntry(DEFAULT, USER, FOO, ALL));
+      fs.setAcl(path, aclSpec);
+      fs.removeAclEntries(path, Lists.newArrayList(aclEntry(DEFAULT, MASK, NONE)));
+    });
   }
 
-  @Test(expected=PathIOException.class)
+  @Test
   public void testRemoveAclEntriesWithDuplicateEntries() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
-    List<AclEntry> aclSpec = Lists.newArrayList(
-        aclEntry(DEFAULT, MASK, EXECUTE));
-    fs.setAcl(path, aclSpec);
-
-    List<AclEntry> removeAclSpec = Lists.newArrayList(
-        aclEntry(DEFAULT, USER, READ_WRITE),
-        aclEntry(DEFAULT, USER, READ_WRITE));
-    fs.removeAclEntries(path, removeAclSpec);
+    assertThrows(PathIOException.class, () -> {
+      final AzureBlobFileSystem fs = this.getFileSystem();
+      assumeTrue(getIsNamespaceEnabled(fs));
+      path = new Path(testRoot, UUID.randomUUID().toString());
+      FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
+      List<AclEntry> aclSpec = Lists.newArrayList(
+          aclEntry(DEFAULT, MASK, EXECUTE));
+      fs.setAcl(path, aclSpec);
+      List<AclEntry> removeAclSpec = Lists.newArrayList(
+          aclEntry(DEFAULT, USER, READ_WRITE),
+          aclEntry(DEFAULT, USER, READ_WRITE));
+      fs.removeAclEntries(path, removeAclSpec);
+    });
   }
 
   @Test
@@ -652,13 +656,15 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
     assertPermission(fs, (short) STICKY_RWX_RWX);
   }
 
-  @Test(expected=FileNotFoundException.class)
+  @Test
   public void testRemoveDefaultAclPathNotFound() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    // Path has not been created.
-    fs.removeDefaultAcl(path);
+    assertThrows(FileNotFoundException.class, () -> {
+      final AzureBlobFileSystem fs = this.getFileSystem();
+      assumeTrue(getIsNamespaceEnabled(fs));
+      path = new Path(testRoot, UUID.randomUUID().toString());
+      // Path has not been created.
+      fs.removeDefaultAcl(path);
+    });
   }
 
   @Test
@@ -736,13 +742,15 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
     assertPermission(fs, (short) RWX_RX);
   }
 
-  @Test(expected=FileNotFoundException.class)
+  @Test
   public void testRemoveAclPathNotFound() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    // Path has not been created.
-    fs.removeAcl(path);
+    assertThrows(FileNotFoundException.class, () -> {
+        final AzureBlobFileSystem fs = this.getFileSystem();
+        assumeTrue(getIsNamespaceEnabled(fs));
+        path = new Path(testRoot, UUID.randomUUID().toString());
+        // Path has not been created.
+        fs.removeAcl(path);
+    });
   }
 
   @Test
@@ -904,30 +912,33 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
     assertPermission(fs, (short) STICKY_RWX_RWX);
   }
 
-  @Test(expected=FileNotFoundException.class)
+  @Test
   public void testSetAclPathNotFound() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    // Path has not been created.
-    List<AclEntry> aclSpec = Lists.newArrayList(
-        aclEntry(ACCESS, USER, READ_WRITE),
-        aclEntry(ACCESS, USER, FOO, READ),
-        aclEntry(ACCESS, GROUP, READ),
-        aclEntry(ACCESS, OTHER, NONE));
-    fs.setAcl(path, aclSpec);
+    assertThrows(FileNotFoundException.class, () -> {
+      final AzureBlobFileSystem fs = this.getFileSystem();
+      assumeTrue(getIsNamespaceEnabled(fs));
+      path = new Path(testRoot, UUID.randomUUID().toString());
+      List<AclEntry> aclSpec = Lists.newArrayList(
+          aclEntry(ACCESS, USER, READ_WRITE),
+          aclEntry(ACCESS, USER, FOO, READ),
+          aclEntry(ACCESS, GROUP, READ),
+          aclEntry(ACCESS, OTHER, NONE));
+      fs.setAcl(path, aclSpec);
+    });
   }
 
-  @Test(expected=Exception.class)
+  @Test
   public void testSetAclDefaultOnFile() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    fs.create(path).close();
-    fs.setPermission(path, FsPermission.createImmutable((short) RW_R));
-    List<AclEntry> aclSpec = Lists.newArrayList(
-        aclEntry(DEFAULT, USER, FOO, ALL));
-    fs.setAcl(path, aclSpec);
+    assertThrows(Exception.class, () -> {
+      final AzureBlobFileSystem fs = this.getFileSystem();
+      assumeTrue(getIsNamespaceEnabled(fs));
+      path = new Path(testRoot, UUID.randomUUID().toString());
+      fs.create(path).close();
+      fs.setPermission(path, FsPermission.createImmutable((short) RW_R));
+      List<AclEntry> aclSpec = Lists.newArrayList(
+          aclEntry(DEFAULT, USER, FOO, ALL));
+      fs.setAcl(path, aclSpec);
+    });
   }
 
   @Test
@@ -954,16 +965,17 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
     assertPermission(fs, (short) RWX_RX_RX);
   }
 
-  @Test(expected=PathIOException.class)
+  @Test
   public void testSetAclWithDuplicateEntries() throws Exception {
-    final AzureBlobFileSystem fs = this.getFileSystem();
-    assumeTrue(getIsNamespaceEnabled(fs));
-    path = new Path(testRoot, UUID.randomUUID().toString());
-    FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
-    List<AclEntry> aclSpec = Lists.newArrayList(
-        aclEntry(ACCESS, MASK, EXECUTE),
-        aclEntry(ACCESS, MASK, EXECUTE));
-    fs.setAcl(path, aclSpec);
+    assertThrows(PathIOException.class, () -> {
+      final AzureBlobFileSystem fs = this.getFileSystem();
+      assumeTrue(getIsNamespaceEnabled(fs));
+      path = new Path(testRoot, UUID.randomUUID().toString());
+      FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
+      List<AclEntry> aclSpec = Lists.newArrayList(
+        aclEntry(ACCESS, MASK, EXECUTE), aclEntry(ACCESS, MASK, EXECUTE));
+      fs.setAcl(path, aclSpec);
+    });
   }
 
   @Test
@@ -1043,7 +1055,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   public void testDefaultAclNewFile() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
     assumeTrue(getIsNamespaceEnabled(fs));
-    Assume.assumeTrue(getIngressServiceType() == AbfsServiceType.DFS);
+    assumeTrue(getIngressServiceType() == AbfsServiceType.DFS);
     path = new Path(testRoot, UUID.randomUUID().toString());
     FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
     List<AclEntry> aclSpec = Lists.newArrayList(
@@ -1060,7 +1072,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   }
 
   @Test
-  @Ignore // wait umask fix to be deployed
+  @Disabled // wait umask fix to be deployed
   public void testOnlyAccessAclNewFile() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
     assumeTrue(getIsNamespaceEnabled(fs));
@@ -1126,7 +1138,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   public void testOnlyAccessAclNewDir() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
     assumeTrue(getIsNamespaceEnabled(fs));
-    Assume.assumeTrue(getIngressServiceType() == AbfsServiceType.DFS);
+    assumeTrue(getIngressServiceType() == AbfsServiceType.DFS);
     path = new Path(testRoot, UUID.randomUUID().toString());
     FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX));
     List<AclEntry> aclSpec = Lists.newArrayList(
@@ -1166,7 +1178,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   public void testDefaultAclNewFileWithMode() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
     assumeTrue(getIsNamespaceEnabled(fs));
-    Assume.assumeTrue(getIngressServiceType() == AbfsServiceType.DFS);
+    assumeTrue(getIngressServiceType() == AbfsServiceType.DFS);
     path = new Path(testRoot, UUID.randomUUID().toString());
     FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX_RX));
     List<AclEntry> aclSpec = Lists.newArrayList(
@@ -1189,7 +1201,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   public void testDefaultAclNewDirWithMode() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
     assumeTrue(getIsNamespaceEnabled(fs));
-    Assume.assumeTrue(getIngressServiceType() == AbfsServiceType.DFS);
+    assumeTrue(getIngressServiceType() == AbfsServiceType.DFS);
     path = new Path(testRoot, UUID.randomUUID().toString());
     FileSystem.mkdirs(fs, path, FsPermission.createImmutable((short) RWX_RX_RX));
     List<AclEntry> aclSpec = Lists.newArrayList(
@@ -1299,7 +1311,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   public void testSetOwnerForNonNamespaceEnabledAccount() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
     AbfsConfiguration conf = fs.getAbfsStore().getAbfsConfiguration();
-    Assume.assumeTrue(!getIsNamespaceEnabled(fs));
+    assumeTrue(!getIsNamespaceEnabled(fs));
     final Path filePath = new Path(methodName.getMethodName());
     fs.create(filePath);
 
@@ -1322,7 +1334,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   @Test
   public void testSetPermissionForNonNamespaceEnabledAccount() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
-    Assume.assumeTrue(!getIsNamespaceEnabled(fs));
+    assumeTrue(!getIsNamespaceEnabled(fs));
     final Path filePath = new Path(methodName.getMethodName());
     fs.create(filePath);
 
@@ -1341,7 +1353,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   @Test
   public void testModifyAclEntriesForNonNamespaceEnabledAccount() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
-    Assume.assumeTrue(!getIsNamespaceEnabled(fs));
+    assumeTrue(!getIsNamespaceEnabled(fs));
     final Path filePath = new Path(methodName.getMethodName());
     fs.create(filePath);
     try {
@@ -1349,7 +1361,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
               aclEntry(DEFAULT, GROUP, FOO, ALL),
               aclEntry(ACCESS, GROUP, BAR, ALL));
       fs.modifyAclEntries(filePath, aclSpec);
-      assertFalse("UnsupportedOperationException is expected", false);
+      assertFalse(false, "UnsupportedOperationException is expected");
     } catch (UnsupportedOperationException ex) {
       //no-op
     }
@@ -1358,7 +1370,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   @Test
   public void testRemoveAclEntriesEntriesForNonNamespaceEnabledAccount() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
-    Assume.assumeTrue(!getIsNamespaceEnabled(fs));
+    assumeTrue(!getIsNamespaceEnabled(fs));
     final Path filePath = new Path(methodName.getMethodName());
     fs.create(filePath);
     try {
@@ -1366,7 +1378,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
               aclEntry(DEFAULT, GROUP, FOO, ALL),
               aclEntry(ACCESS, GROUP, BAR, ALL));
       fs.removeAclEntries(filePath, aclSpec);
-      assertFalse("UnsupportedOperationException is expected", false);
+      assertFalse(false, "UnsupportedOperationException is expected");
     } catch (UnsupportedOperationException ex) {
       //no-op
     }
@@ -1375,12 +1387,12 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   @Test
   public void testRemoveDefaultAclForNonNamespaceEnabledAccount() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
-    Assume.assumeTrue(!getIsNamespaceEnabled(fs));
+    assumeTrue(!getIsNamespaceEnabled(fs));
     final Path filePath = new Path(methodName.getMethodName());
     fs.create(filePath);
     try {
       fs.removeDefaultAcl(filePath);
-      assertFalse("UnsupportedOperationException is expected", false);
+      assertFalse(false, "UnsupportedOperationException is expected");
     } catch (UnsupportedOperationException ex) {
       //no-op
     }
@@ -1389,12 +1401,12 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   @Test
   public void testRemoveAclForNonNamespaceEnabledAccount() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
-    Assume.assumeTrue(!getIsNamespaceEnabled(fs));
+    assumeTrue(!getIsNamespaceEnabled(fs));
     final Path filePath = new Path(methodName.getMethodName());
     fs.create(filePath);
     try {
       fs.removeAcl(filePath);
-      assertFalse("UnsupportedOperationException is expected", false);
+      assertFalse(false, "UnsupportedOperationException is expected");
     } catch (UnsupportedOperationException ex) {
       //no-op
     }
@@ -1403,7 +1415,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   @Test
   public void testSetAclForNonNamespaceEnabledAccount() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
-    Assume.assumeTrue(!getIsNamespaceEnabled(fs));
+    assumeTrue(!getIsNamespaceEnabled(fs));
     final Path filePath = new Path(methodName.getMethodName());
     fs.create(filePath);
     try {
@@ -1411,7 +1423,7 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
               aclEntry(DEFAULT, GROUP, FOO, ALL),
               aclEntry(ACCESS, GROUP, BAR, ALL));
       fs.setAcl(filePath, aclSpec);
-      assertFalse("UnsupportedOperationException is expected", false);
+      assertFalse(false, "UnsupportedOperationException is expected");
     } catch (UnsupportedOperationException ex) {
       //no-op
     }
@@ -1420,12 +1432,12 @@ public class ITestAzureBlobFilesystemAcl extends AbstractAbfsIntegrationTest {
   @Test
   public void testGetAclStatusForNonNamespaceEnabledAccount() throws Exception {
     final AzureBlobFileSystem fs = this.getFileSystem();
-    Assume.assumeTrue(!getIsNamespaceEnabled(fs));
+    assumeTrue(!getIsNamespaceEnabled(fs));
     final Path filePath = new Path(methodName.getMethodName());
     fs.create(filePath);
     try {
       AclStatus aclSpec = fs.getAclStatus(filePath);
-      assertFalse("UnsupportedOperationException is expected", false);
+      assertFalse(false, "UnsupportedOperationException is expected");
     } catch (UnsupportedOperationException ex) {
       //no-op
     }

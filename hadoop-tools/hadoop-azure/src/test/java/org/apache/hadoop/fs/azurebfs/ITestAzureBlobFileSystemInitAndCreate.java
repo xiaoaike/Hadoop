@@ -25,8 +25,8 @@ import org.apache.hadoop.fs.FileStatus;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
 
-import org.junit.Test;
-import org.mockito.Mockito;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 import org.apache.hadoop.fs.azurebfs.constants.AbfsServiceType;
 import org.apache.hadoop.fs.azurebfs.constants.ConfigurationKeys;
@@ -49,6 +49,13 @@ import static org.apache.hadoop.fs.azurebfs.constants.FileSystemUriSchemes.ABFS_
 import static org.apache.hadoop.fs.azurebfs.services.AbfsErrors.INCORRECT_INGRESS_TYPE;
 import static org.apache.hadoop.test.LambdaTestUtils.intercept;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * Test filesystem initialization and creation.
@@ -65,52 +72,55 @@ public class ITestAzureBlobFileSystemInitAndCreate extends
     super.setup();
   }
 
+  @AfterEach
   @Override
   public void teardown() {
   }
 
-  @Test (expected = FileNotFoundException.class)
+  @Test
   public void ensureFilesystemWillNotBeCreatedIfCreationConfigIsNotSet() throws Exception {
-    final AzureBlobFileSystem fs = this.createFileSystem();
-    FileStatus[] fileStatuses = fs.listStatus(new Path("/"));
+    assertThrows(FileNotFoundException.class, () -> {
+          final AzureBlobFileSystem fs = this.createFileSystem();
+          FileStatus[] fileStatuses = fs.listStatus(new Path("/"));
+    });
   }
 
   @Test
   public void testGetAclCallOnHnsConfigAbsence() throws Exception {
     AzureBlobFileSystem fs = ((AzureBlobFileSystem) FileSystem.newInstance(
         getRawConfiguration()));
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-    AbfsClient client = Mockito.spy(fs.getAbfsStore().getClient(AbfsServiceType.DFS));
-    Mockito.doReturn(client).when(store).getClient(AbfsServiceType.DFS);
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+    AbfsClient client = spy(fs.getAbfsStore().getClient(AbfsServiceType.DFS));
+    doReturn(client).when(store).getClient(AbfsServiceType.DFS);
     store.getAbfsConfiguration().setIsNamespaceEnabledAccountForTesting(Trilean.UNKNOWN);
 
     TracingContext tracingContext = getSampleTracingContext(fs, true);
-    Mockito.doReturn(Mockito.mock(AbfsRestOperation.class))
+    doReturn(mock(AbfsRestOperation.class))
         .when(client)
-        .getAclStatus(Mockito.anyString(), any(TracingContext.class));
+        .getAclStatus(anyString(), any(TracingContext.class));
     store.getIsNamespaceEnabled(tracingContext);
 
-    Mockito.verify(client, Mockito.times(1))
-        .getAclStatus(Mockito.anyString(), any(TracingContext.class));
+    verify(client, times(1))
+        .getAclStatus(anyString(), any(TracingContext.class));
   }
 
   @Test
   public void testNoGetAclCallOnHnsConfigPresence() throws Exception {
     AzureBlobFileSystem fs = ((AzureBlobFileSystem) FileSystem.newInstance(
         getRawConfiguration()));
-    AzureBlobFileSystemStore store = Mockito.spy(fs.getAbfsStore());
-    AbfsClient client = Mockito.spy(fs.getAbfsClient());
-    Mockito.doReturn(client).when(store).getClient();
+    AzureBlobFileSystemStore store = spy(fs.getAbfsStore());
+    AbfsClient client = spy(fs.getAbfsClient());
+    doReturn(client).when(store).getClient();
 
-    Mockito.doReturn(true)
+    doReturn(true)
         .when(store)
         .isNamespaceEnabled();
 
     TracingContext tracingContext = getSampleTracingContext(fs, true);
     store.getIsNamespaceEnabled(tracingContext);
 
-    Mockito.verify(client, Mockito.times(0))
-        .getAclStatus(Mockito.anyString(), any(TracingContext.class));
+    verify(client, times(0))
+        .getAclStatus(anyString(), any(TracingContext.class));
   }
 
   /**
@@ -144,8 +154,8 @@ public class ITestAzureBlobFileSystemInitAndCreate extends
   public void testFileSystemInitFailsIfNotAbleToDetermineAccountType() throws Exception {
     AzureBlobFileSystem fs = ((AzureBlobFileSystem) FileSystem.newInstance(
         getRawConfiguration()));
-    AzureBlobFileSystem mockedFs = Mockito.spy(fs);
-    Mockito.doThrow(
+    AzureBlobFileSystem mockedFs = spy(fs);
+    doThrow(
         new AbfsRestOperationException(HTTP_UNAVAILABLE, "Throttled",
             "Throttled", null)).when(mockedFs).getIsNamespaceEnabled(any());
 
